@@ -206,49 +206,82 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(editor.dirty)
     }
 
-    @MainActor func testCloseGuardHonorsCancelAndOriginalDelegateVeto() async throws {
-        _ = NSApplication.shared
-        let editor = Editor()
-        let paper = Paper(editor)
-        let window = window(for: paper)
+    @MainActor func testWindowCloseVetoAndSinglePromptDuringTermination() async throws {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        let editor = delegate.editor
+        let window = delegate.window
         defer { window.delegate = nil; window.close() }
-        let original = CloseDelegate()
-        window.delegate = original
-        paper.refresh()
-        let guardDelegate = try XCTUnwrap(window.delegate)
-        XCTAssertFalse(guardDelegate === original)
-        paper.refresh()
-        XCTAssertTrue(window.delegate === guardDelegate)
-
+        XCTAssertTrue(delegate.window === window)
+        XCTAssertTrue(window.delegate === delegate)
+        XCTAssertTrue(delegate.applicationShouldTerminateAfterLastWindowClosed(app))
         editor.dialog = .text
-        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
-        XCTAssertEqual(original.calls, 0)
+        XCTAssertFalse(delegate.windowShouldClose(window))
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateCancel)
         editor.dialog = nil
         editor.click(5, 6)
         let edited = editor.image
         var choices: [String] = []
         editor.files.confirmChanges = { name in choices.append(name); return .cancel }
-        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
+        XCTAssertFalse(delegate.windowShouldClose(window))
         XCTAssertTrue(editor.image == edited && editor.dirty)
         XCTAssertEqual(editor.past.count, 1)
-        XCTAssertEqual(original.calls, 0)
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateCancel)
         editor.files.confirmChanges = { name in choices.append(name); return .discard }
-        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
-        XCTAssertTrue(editor.dirty)
-        original.allow = true
-        XCTAssertEqual(guardDelegate.windowShouldClose?(window), true)
-        XCTAssertEqual(original.calls, 2)
+        XCTAssertTrue(delegate.windowShouldClose(window))
         XCTAssertFalse(editor.dirty)
-        XCTAssertTrue(editor.mayDiscard(), "Termination after close must not prompt again")
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
         XCTAssertEqual(choices, ["Untitled", "Untitled", "Untitled"])
     }
-}
 
-private final class CloseDelegate: NSObject, NSWindowDelegate {
-    var allow = false
-    var calls = 0
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        calls += 1
-        return allow
+    @MainActor func testLiveMenuActionsAndValidationTrackEditorChanges() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let initial = Bitmap(width: 8, height: 6)
+        editor.reset(initial, url: FileManager.default.temporaryDirectory.appendingPathComponent("menu-test.bmp"))
+        let bar = PaintMenu.make(for: editor)
+        func item(_ group: String, _ label: String) throws -> NSMenuItem {
+            let menu = try XCTUnwrap(bar.item(withTitle: group)?.submenu)
+            menu.update()
+            return try XCTUnwrap(menu.item(withTitle: label))
+        }
+        func invoke(_ group: String, _ label: String) throws {
+            let action = try item(group, label)
+            let menu = try XCTUnwrap(action.menu)
+            XCTAssertTrue(action.isEnabled, label)
+            menu.performActionForItem(at: menu.index(of: action))
+        }
+        XCTAssertFalse(try item("Edit", "Undo").isEnabled)
+        XCTAssertEqual(try item("Edit", "Undo").keyEquivalent, "z")
+        XCTAssertTrue(try item("File", "Set as Wallpaper (Tiled)").isEnabled)
+        try invoke("Image", "Invert Colors")
+        XCTAssertTrue(editor.dirty)
+        XCTAssertFalse(try item("File", "Set as Wallpaper (Tiled)").isEnabled)
+        try invoke("Edit", "Undo")
+        XCTAssertEqual(editor.image, initial)
+        XCTAssertTrue(try item("Edit", "Redo").isEnabled)
+        XCTAssertFalse(try item("Edit", "Copy").isEnabled)
+        try invoke("Edit", "Select All")
+        for label in ["Cut", "Copy", "Clear Selection", "Copy To…"] {
+            XCTAssertTrue(try item("Edit", label).isEnabled, label)
+        }
+        XCTAssertFalse(try item("Image", "Clear Image").isEnabled)
+        XCTAssertFalse(try item("View", "Show Grid").isEnabled)
+        try invoke("View", "Zoom In")
+        XCTAssertTrue(try item("View", "Thumbnail").isEnabled)
+        try invoke("View", "Zoom In")
+        try invoke("View", "Show Grid")
+        XCTAssertEqual(try item("View", "Show Grid").state, .on)
+        try invoke("View", "View Bitmap")
+        XCTAssertTrue(editor.bitmapVisible)
+        try invoke("View", "View Bitmap")
+        try invoke("Image", "Attributes…")
+        XCTAssertEqual(editor.dialog, .attributes)
+        XCTAssertFalse(try item("File", "New").isEnabled)
+        editor.dialog = nil
+        editor.setAttributes(width: 8, height: 6, monochrome: true)
+        XCTAssertFalse(try item("Colors", "Edit Colors…").isEnabled)
+        XCTAssertFalse(try item("Colors", "Load Colors…").isEnabled)
+        XCTAssertTrue(try item("Colors", "Save Colors…").isEnabled)
     }
 }

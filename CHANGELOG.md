@@ -8,6 +8,7 @@
 
 - Opening files from Finder reuses the editor. Opening the same file again keeps unsaved changes, selections and undo history.
 - Canceling a large paste keeps the current tool and selection. Unreadable files and unfinished dialog drafts are protected during document changes.
+- Undo, Redo, selection and view commands now track the current drawing on Big Sur. Secondary mouse events consistently draw in the background color.
 - The 256-color BMP export picks the nearest shade on its gray ramp.
 
 ### Added

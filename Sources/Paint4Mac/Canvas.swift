@@ -1,33 +1,6 @@
 import SwiftUI
 import PaintCore
 
-/// Ask before the window disappears so Cancel preserves the editor and its undo stack.
-/// Forward other window events to the SwiftUI scene's original delegate.
-private final class CloseGuard: NSObject, NSWindowDelegate {
-    private let editor: Editor
-    private weak var original: NSWindowDelegate?
-
-    init(editor: Editor, original: NSWindowDelegate?) {
-        self.editor = editor
-        self.original = original
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard editor.mayDiscard(), original?.windowShouldClose?(sender) ?? true else { return false }
-        // The last window also triggers applicationShouldTerminate.
-        editor.saved = editor.image
-        return true
-    }
-
-    override func responds(to selector: Selector!) -> Bool {
-        super.responds(to: selector) || original?.responds(to: selector) == true
-    }
-
-    override func forwardingTarget(for selector: Selector!) -> Any? {
-        original?.responds(to: selector) == true ? original : super.forwardingTarget(for: selector)
-    }
-}
-
 /// AppKit provides uncoalesced button identity, tracking and pixel-aligned drawing on Big Sur.
 struct PixelCanvas: NSViewRepresentable {
     @ObservedObject var editor: Editor
@@ -75,7 +48,7 @@ final class Paper: NSView {
     private var renderedMarquee: CGRect?
 
     func refresh() {
-        protectWindow()
+        if window?.title != editor.title { window?.title = editor.title }
         let grid = editor.grid && editor.zoom >= 4
         let box = editor.marquee ?? editor.selection?.bounds
         // Moving the pointer updates the status line without recopying the bitmap.
@@ -85,19 +58,6 @@ final class Paper: NSView {
             renderedMarquee = box
             needsDisplay = true
         }
-    }
-    private var closeGuard: CloseGuard?
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        // On Big Sur SwiftUI assigns its delegate after attaching the content view.
-        DispatchQueue.main.async { [weak self] in self?.protectWindow() }
-    }
-
-    private func protectWindow() {
-        guard let window, !(window.delegate is CloseGuard) else { return }
-        let guardDelegate = CloseGuard(editor: editor, original: window.delegate)
-        closeGuard = guardDelegate
-        window.delegate = guardDelegate
     }
     init(_ editor: Editor) {
         self.editor = editor

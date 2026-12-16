@@ -11,18 +11,6 @@ final class CompatibilityTests: XCTestCase {
         return dir.appendingPathComponent(name)
     }
 
-    private func documentEvent(_ urls: [URL]) -> NSAppleEventDescriptor {
-        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass),
-            eventID: AEEventID(kAEOpenDocuments), targetDescriptor: nil,
-            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
-        let list = NSAppleEventDescriptor.list()
-        for (index, url) in urls.enumerated() {
-            list.insert(NSAppleEventDescriptor(fileURL: url), at: index + 1)
-        }
-        event.setParam(list, forKeyword: AEKeyword(keyDirectObject))
-        return event
-    }
-
     func testNativeOpenDocumentEventReusesOneEditorAndStopsAfterCancel() throws {
         let delegate = AppDelegate()
         let editor = delegate.editor
@@ -30,23 +18,22 @@ final class CompatibilityTests: XCTestCase {
         let first = Bitmap(width: 17, height: 23)
         try first.bmpData().write(to: a)
         try Bitmap(width: 5, height: 4).bmpData().write(to: b)
-        let reply = NSAppleEventDescriptor.null()
         var recent = [URL]()
         editor.files.recordRecent = { recent.append($0) }
         editor.files.warn = { XCTFail($0) }
-        delegate.openDocuments(documentEvent([]), reply: reply)
-        delegate.openDocuments(documentEvent([a, a]), reply: reply)
+        delegate.openDocuments([])
+        delegate.openDocuments([a, a])
         XCTAssertEqual(editor.image, first)
         XCTAssertEqual(recent.map(\.lastPathComponent), ["first.bmp"])
         editor.click(1, 1)
         var prompts = 0
         editor.files.confirmChanges = { _ in prompts += 1; return .cancel }
-        delegate.openDocuments(documentEvent([b, b]), reply: reply)
+        delegate.openDocuments([b, b])
         XCTAssertEqual(prompts, 1)
         XCTAssertTrue(editor.dirty)
         XCTAssertEqual(editor.past, [first])
         editor.files.confirmChanges = { _ in .discard }
-        delegate.openDocuments(documentEvent([b]), reply: reply)
+        delegate.openDocuments([b])
         XCTAssertTrue(delegate.editor === editor)
         XCTAssertEqual(editor.image.width, 5)
         XCTAssertFalse(editor.dirty)

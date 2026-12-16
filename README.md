@@ -50,7 +50,7 @@ Use `swift test` for the drawing and editor tests. [The full suite](Documentatio
 
 ## Design and scope
 
-SwiftUI owns the workspace, tools, palette, menu commands and editing sheets. A small AppKit canvas handles precise pointer input, scrolling and pixel rendering. Native Mac services handle files, fonts, clipboard and printing. The independent Swift drawing engine and BMP writer live in `Sources/PaintCore`.
+SwiftUI owns the workspace, tools, palette and editing sheets. AppKit hosts them in one window, routes file opens, validates menus and handles precise pointer input, scrolling and pixel rendering. Native Mac services handle files, fonts, clipboard and printing. The independent Swift drawing engine and BMP writer live in `Sources/PaintCore`.
 
 The [reference notes](Documentation/Behavior.md) describe observed Windows behavior. The print preview uses the macOS print panel, and text insertion uses a SwiftUI sheet. Rendering, fonts and pixel patterns can differ from Windows 95. Images are limited to 32,768 pixels per side and 33,554,432 pixels total.
 

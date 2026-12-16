@@ -1,0 +1,164 @@
+import AppKit
+import PaintCore
+
+/// AppKit validates each action immediately before menu display or key dispatch.
+/// SwiftUI on Big Sur otherwise retained the initial enabled state of commands.
+@MainActor
+private final class PaintItem: NSMenuItem, NSMenuItemValidation {
+    private let available: () -> Bool
+    private let checked: (() -> Bool)?
+    private let handler: () -> Void
+
+    init(_ title: String, key: String, modifiers: NSEvent.ModifierFlags,
+         enabled: @escaping () -> Bool, checked: (() -> Bool)?, handler: @escaping () -> Void) {
+        self.available = enabled
+        self.checked = checked
+        self.handler = handler
+        super.init(title: title, action: #selector(performCommand), keyEquivalent: key)
+        keyEquivalentModifierMask = modifiers
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("Paint menus are created in code") }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if let checked { state = checked() ? .on : .off }
+        return available()
+    }
+
+    @objc private func performCommand() {
+        if available() { handler() }
+    }
+}
+
+@MainActor
+private extension NSMenu {
+    func submenu(_ title: String) -> NSMenu {
+        let menu = NSMenu(title: title)
+        let item = addItem(withTitle: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return menu
+    }
+
+    func command(_ title: String, _ key: String = "", shift: Bool = false,
+                 when enabled: @escaping () -> Bool = { true },
+                 checked: (() -> Bool)? = nil, _ action: @escaping () -> Void) {
+        addItem(PaintItem(title, key: key, modifiers: shift ? [.command, .shift] : .command,
+                          enabled: enabled, checked: checked, handler: action))
+    }
+}
+
+@MainActor
+enum PaintMenu {
+    static func make(for e: Editor) -> NSMenu {
+        let bar = NSMenu()
+        let app = bar.submenu("Paint4Mac")
+        app.addItem(withTitle: "About Paint4Mac", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        NSApp.servicesMenu = app.submenu("Services")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide Paint4Mac", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let others = app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        others.keyEquivalentModifierMask = [.option, .command]
+        app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Quit Paint4Mac", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let available = { e.dialog == nil }
+        let selected = { available() && e.selection != nil }
+        let file = bar.submenu("File")
+        file.command("New", "n", when: available) { e.newImage() }
+        file.command("Open…", "o", when: available) { e.open() }
+        file.addItem(.separator())
+        file.command("Close", "w", when: available) { NSApp.mainWindow?.performClose(nil) }
+        file.command("Save", "s", when: available) { e.save() }
+        file.command("Save As…", "s", shift: true, when: available) { e.save(as: true) }
+        file.addItem(.separator())
+        file.command("Set as Wallpaper (Centered)", when: { e.canSetWallpaper }) { e.setWallpaper(tiled: false) }
+        file.command("Set as Wallpaper (Tiled)", when: { e.canSetWallpaper }) { e.setWallpaper(tiled: true) }
+        file.addItem(.separator())
+        file.command("Print Preview…", when: available) { e.printImage(preview: true) }
+        file.command("Page Setup…", "p", shift: true, when: available) { NSPageLayout().runModal(with: .shared) }
+        file.command("Print…", "p", when: available) { e.printImage() }
+
+        let edit = bar.submenu("Edit")
+        func text() -> NSTextView? { NSApp.keyWindow?.firstResponder as? NSTextView }
+        edit.command("Undo", "z", when: { text()?.undoManager?.canUndo ?? (available() && e.canUndo) }) {
+            if let t = text() { t.undoManager?.undo() } else { e.undo() }
+        }
+        edit.command("Redo", "z", shift: true, when: { text()?.undoManager?.canRedo ?? (available() && e.canRedo) }) {
+            if let t = text() { t.undoManager?.redo() } else { e.redo() }
+        }
+        edit.addItem(.separator())
+        edit.command("Cut", "x", when: { text() != nil || selected() }) {
+            if let t = text() { t.cut(nil) } else { e.copy(cut: true) }
+        }
+        edit.command("Copy", "c", when: { text() != nil || selected() }) {
+            if let t = text() { t.copy(nil) } else { e.copy() }
+        }
+        edit.command("Paste", "v", when: { text() != nil || available() }) {
+            if let t = text() { t.paste(nil) } else { e.paste() }
+        }
+        edit.command("Clear Selection", when: selected) { e.clear() }
+        edit.command("Select All", "a", when: { text() != nil || available() }) {
+            if let t = text() { t.selectAll(nil) } else { e.selectAll() }
+        }
+        edit.addItem(.separator())
+        edit.command("Copy To…", when: selected) { e.save(as: true, selectionOnly: true) }
+        edit.command("Paste From…", when: available) { e.open(paste: true) }
+
+        let view = bar.submenu("View")
+        func toggle(_ menu: NSMenu, _ name: String, _ path: ReferenceWritableKeyPath<Editor, Bool>,
+                    _ key: String = "", when enabled: @escaping () -> Bool = { true }) {
+            menu.command(name, key, when: enabled, checked: { e[keyPath: path] }) { e[keyPath: path].toggle() }
+        }
+        toggle(view, "Toolbox", \.toolboxVisible)
+        toggle(view, "Color Box", \.colorsVisible)
+        toggle(view, "Status Bar", \.statusVisible)
+        toggle(view, "Text Toolbar", \.textToolbarVisible)
+        view.addItem(.separator())
+        view.command("Zoom In", "=", when: { e.zoom < 8 }) { e.changeZoom(1) }
+        view.command("Zoom Out", "-", when: { e.zoom > 1 }) { e.changeZoom(-1) }
+        view.command("Actual Size", "0") { e.zoom = 1 }
+        toggle(view, "Show Grid", \.grid, "g", when: { e.zoom >= 4 })
+        toggle(view, "Thumbnail", \.thumbnailVisible, when: { e.zoom > 1 })
+        toggle(view, "View Bitmap", \.bitmapVisible, "f", when: available)
+
+        let image = bar.submenu("Image")
+        image.command("Flip Horizontal", when: available) { e.transform { $0.flipped(horizontal: true) } }
+        image.command("Flip Vertical", when: available) { e.transform { $0.flipped(horizontal: false) } }
+        let rotate = image.submenu("Rotate")
+        for step in 1...3 {
+            rotate.command("\(90 * step)° Clockwise", when: available) { e.transform { $0.rotated(quarterTurns: step) } }
+        }
+        image.command("Stretch and Skew…", when: available) { e.dialog = .transform }
+        image.command("Invert Colors", "i", when: available) {
+            e.transform { source in
+                var inverted = source
+                inverted.invert()
+                return inverted
+            }
+        }
+        image.addItem(.separator())
+        image.command("Attributes…", "e", when: available) { e.dialog = .attributes }
+        image.command("Clear Image", when: { available() && e.selection == nil }) { e.clear() }
+        toggle(image, "Draw Opaque", \.opaque, when: available)
+
+        let colors = bar.submenu("Colors")
+        let editable = { available() && !e.monochrome }
+        colors.command("Edit Colors…", when: editable) {
+            e.colorIndex = e.palette.firstIndex(of: e.foreground) ?? 0
+            e.dialog = .swatch
+        }
+        colors.command("Load Colors…", when: editable) { e.loadPalette() }
+        colors.command("Save Colors…", when: available) { e.savePalette() }
+
+        let window = bar.submenu("Window")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        let full = window.addItem(withTitle: "Toggle Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        full.keyEquivalentModifierMask = [.control, .command]
+        NSApp.windowsMenu = window
+        return bar
+    }
+}

@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-Select Xcode and run `swift test` for the noninteractive Swift tests. The release-script tests run with `python3 -m unittest discover -s Tests/Release`. The seven graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
+Select Xcode and run `swift test` for the noninteractive Swift tests. The release-script tests run with `python3 -m unittest discover -s Tests/Release`. The eight graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
 
 | Area | Checks |
 | --- | --- |
@@ -10,7 +10,7 @@ Select Xcode and run `swift test` for the noninteractive Swift tests. The releas
 | Documents | Native Open Documents events, repeated requests, save/discard/cancel, failed writes, unreadable files, selection export, undo limits and dirty state |
 | Formats | BMP depths decoded independently with ImageIO, PNG orientation and transparency, PCX rows and palettes, Windows RIFF palette files, monochrome patterns |
 | Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions, dialog validation, wallpaper layout with a fake display |
-| Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close veto, print preview configuration |
+| Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close and quit cancellation, live menu actions and validation, print preview configuration |
 | Packages | Native architecture, compatibility library, bundle metadata, license, icon and signature, real application launches via Launch Services |
 | Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds and signed download integrity |
 

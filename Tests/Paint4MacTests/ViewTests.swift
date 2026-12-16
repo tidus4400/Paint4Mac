@@ -1,0 +1,246 @@
+import SwiftUI
+import XCTest
+import PaintCore
+@testable import Paint4Mac
+
+/// Run in a macOS graphical session. Windows stay offscreen, and the events
+/// below go directly to the view under test, never to the system event queue.
+final class ViewTests: XCTestCase {
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PAINT4MAC_UI_TESTS"] == "1",
+                          "Set PAINT4MAC_UI_TESTS=1 in a macOS test session.")
+    }
+
+    @MainActor private func window(for view: NSView) -> NSWindow {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: view.bounds, styleMask: [.titled, .closable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    @MainActor private func findPaper(in view: NSView) -> Paper? {
+        if let paper = view as? Paper { return paper }
+        for child in view.subviews {
+            if let paper = findPaper(in: child) { return paper }
+        }
+        return nil
+    }
+
+    @MainActor func testWorkspaceHostsZoomedCanvasAndEveryTool() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        editor.reset(Bitmap(width: 256, height: 128))
+        editor.zoom = 4
+        editor.grid = true
+        editor.thumbnailVisible = true
+        editor.zoomAnchor = PixelPoint(160, 96)
+        editor.cursor = PixelPoint(12, 8)
+        editor.marquee = CGRect(x: 2, y: 3, width: 10, height: 20)
+        let host = NSHostingView(rootView: Workspace(editor: editor))
+        host.setFrameSize(NSSize(width: 920, height: 655))
+        let window = window(for: host)
+        defer { window.close() }
+        XCTAssertFalse(window.isVisible)
+        let paper = try XCTUnwrap(findPaper(in: host))
+        XCTAssertTrue(paper.editor === editor)
+        XCTAssertTrue(paper.enclosingScrollView?.documentView === paper)
+        XCTAssertEqual(paper.frame.size, NSSize(width: 1024, height: 512))
+        XCTAssertNil(editor.zoomAnchor)
+        XCTAssertNotNil(editor.requestFocus)
+
+        XCTAssertEqual(Tool.allCases.count, 16)
+        for tool in Tool.allCases {
+            // Assign directly so a tool change cannot bring the test window forward.
+            editor.tool = tool
+            host.rootView = Workspace(editor: editor)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThanOrEqual(host.fittingSize.width, 790, tool.rawValue)
+            let icon = NSHostingView(rootView: ToolIcon(tool: tool))
+            XCTAssertEqual(icon.fittingSize, NSSize(width: 22, height: 22), tool.rawValue)
+        }
+
+        editor.toolboxVisible = false
+        editor.colorsVisible = false
+        editor.statusVisible = false
+        editor.thumbnailVisible = false
+        editor.zoom = 1
+        host.rootView = Workspace(editor: editor)
+        host.layoutSubtreeIfNeeded()
+        let compact = try XCTUnwrap(findPaper(in: host))
+        XCTAssertEqual(compact.frame.size, NSSize(width: 256, height: 128))
+        XCTAssertFalse(window.isVisible)
+    }
+
+    @MainActor func testDialogLayoutsDoNotApplyDrafts() async {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let original = editor.image
+        for dialog in [Dialog.text, .attributes, .swatch, .transform, .transform] {
+            let host = NSHostingView(rootView: EditorDialog(editor: editor, dialog: dialog))
+            let size = host.fittingSize
+            host.setFrameSize(size)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(size.width, dialog == .text ? 460 : 380, dialog.rawValue)
+            XCTAssertGreaterThan(size.height, 80, dialog.rawValue)
+            XCTAssertTrue(editor.image == original)
+            XCTAssertFalse(editor.dirty)
+            if dialog == .transform { editor.selectAll() }
+        }
+    }
+
+    @MainActor func testMouseCoordinatesButtonsModifiersAndTracking() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        editor.reset(Bitmap(width: 32, height: 24))
+        editor.zoom = 4
+        editor.background = 0xff123456
+        let paper = Paper(editor)
+        paper.setFrameSize(NSSize(width: 128, height: 96))
+        let window = window(for: paper)
+        defer { window.close() }
+        XCTAssertTrue(paper.isFlipped && paper.acceptsFirstResponder && paper.isOpaque)
+        paper.updateTrackingAreas()
+        paper.updateTrackingAreas()
+        XCTAssertEqual(paper.trackingAreas.filter { ($0.owner as? Paper) === paper }.count, 1)
+
+        func mouse(_ type: NSEvent.EventType, _ x: Int, _ y: Int,
+                   _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            let point = NSPoint(x: x * 4 + 3, y: y * 4 + 1)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(point, to: nil),
+                modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+
+        paper.mouseMoved(with: try mouse(.mouseMoved, 2, 3))
+        XCTAssertEqual(editor.cursor, PixelPoint(2, 3))
+        paper.mouseDown(with: try mouse(.leftMouseDown, 2, 3))
+        paper.mouseDragged(with: try mouse(.leftMouseDragged, 6, 3))
+        paper.mouseUp(with: try mouse(.leftMouseUp, 6, 3))
+        XCTAssertTrue(window.firstResponder === paper)
+        XCTAssertEqual(editor.image[4, 3], editor.foreground)
+        XCTAssertEqual(editor.cursor, PixelPoint(6, 3))
+        paper.rightMouseDown(with: try mouse(.rightMouseDown, 2, 4))
+        paper.rightMouseDragged(with: try mouse(.rightMouseDragged, 6, 4))
+        paper.rightMouseUp(with: try mouse(.rightMouseUp, 6, 4))
+        XCTAssertEqual(editor.image[4, 4], editor.background)
+        editor.choose(.line)
+        paper.mouseDown(with: try mouse(.leftMouseDown, 2, 6, .control))
+        paper.mouseDragged(with: try mouse(.leftMouseDragged, 8, 7, .shift))
+        paper.mouseUp(with: try mouse(.leftMouseUp, 8, 7, .shift))
+        XCTAssertEqual(editor.image[8, 6], editor.background)
+        XCTAssertEqual(editor.image[8, 7], 0xffffffff)
+        XCTAssertEqual(editor.past.count, 3)
+        paper.mouseExited(with: try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: .zero,
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 2, trackingNumber: 0, userData: nil)))
+        XCTAssertNil(editor.cursor)
+    }
+
+    @MainActor func testEscapeReturnAndDeletionAreSelectionAware() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let blank = Bitmap(width: 12, height: 8)
+        editor.reset(blank)
+        let paper = Paper(editor)
+        func press(_ code: UInt16) throws {
+            paper.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)))
+        }
+        editor.down(PixelPoint(3, 2), right: false, option: false, clicks: 1)
+        XCTAssertTrue(editor.dirty)
+        try press(53) // Escape cancels a stroke in progress.
+        XCTAssertEqual(editor.image, blank)
+        XCTAssertTrue(editor.past.isEmpty)
+        editor.click(3, 2)
+        let marked = editor.image
+        editor.selectAll()
+        try press(36) // Return commits a selection.
+        XCTAssertNil(editor.selection)
+        for code: UInt16 in [51, 117] {
+            try press(code)
+            XCTAssertEqual(editor.image, marked)
+            editor.selectAll()
+            try press(code)
+            XCTAssertNil(editor.selection)
+            XCTAssertEqual(editor.image, blank)
+            editor.undo()
+        }
+    }
+
+    @MainActor func testGridAndSelectionAreDisplayOnly() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        editor.reset(Bitmap(width: 12, height: 8))
+        let paper = Paper(editor)
+        let original = editor.image
+        func raster(_ zoom: Int, grid: Bool) throws -> Data {
+            editor.zoom = zoom
+            editor.grid = grid
+            let width = editor.image.width * zoom, height = editor.image.height * zoom
+            paper.setFrameSize(NSSize(width: width, height: height))
+            paper.refresh()
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            paper.draw(paper.bounds)
+            return Data(bytes: try XCTUnwrap(context.data), count: width * height * 4)
+        }
+        XCTAssertEqual(try raster(2, grid: false), try raster(2, grid: true))
+        let plain = try raster(4, grid: false)
+        XCTAssertNotEqual(plain, try raster(4, grid: true))
+        editor.marquee = CGRect(x: 1, y: 1, width: 5, height: 3)
+        XCTAssertNotEqual(plain, try raster(4, grid: false))
+        XCTAssertEqual(editor.image, original)
+        XCTAssertFalse(editor.dirty)
+    }
+
+    @MainActor func testCloseGuardHonorsCancelAndOriginalDelegateVeto() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.delegate = nil; window.close() }
+        let original = CloseDelegate()
+        window.delegate = original
+        paper.refresh()
+        let guardDelegate = try XCTUnwrap(window.delegate)
+        XCTAssertFalse(guardDelegate === original)
+        paper.refresh()
+        XCTAssertTrue(window.delegate === guardDelegate)
+
+        editor.click(5, 6)
+        let edited = editor.image
+        var choices: [String] = []
+        editor.files.confirmChanges = { name in choices.append(name); return .cancel }
+        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
+        XCTAssertTrue(editor.image == edited && editor.dirty)
+        XCTAssertEqual(editor.past.count, 1)
+        XCTAssertEqual(original.calls, 0)
+        editor.files.confirmChanges = { name in choices.append(name); return .discard }
+        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
+        XCTAssertTrue(editor.dirty)
+        original.allow = true
+        XCTAssertEqual(guardDelegate.windowShouldClose?(window), true)
+        XCTAssertEqual(original.calls, 2)
+        XCTAssertFalse(editor.dirty)
+        XCTAssertTrue(editor.mayDiscard(), "Termination after close must not prompt again")
+        XCTAssertEqual(choices, ["Untitled", "Untitled", "Untitled"])
+    }
+}
+
+private final class CloseDelegate: NSObject, NSWindowDelegate {
+    var allow = false
+    var calls = 0
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        calls += 1
+        return allow
+    }
+}

@@ -134,7 +134,13 @@ private struct BMPPalette {
         }
         // Only the nearest point in the cube and on the gray ramp can win.
         let cubeIndex = ((r + 25) / 51 * 6 + (g + 25) / 51) * 6 + (b + 25) / 51
-        let grayIndex = 215 + min(40, max(1, ((r + g + b) * 41 + 382) / 765))
-        return UInt8(distance(grayIndex) < distance(cubeIndex) ? grayIndex : cubeIndex)
+        // Compare both neighbors of the mean. Rounding the ramp to byte values
+        // moves its midpoints, so rounding the mean to one index can miss a shade.
+        let lower = 215 + (r + g + b) * 41 / 765
+        var best = cubeIndex
+        for index in lower...lower + 1 where colors.indices.contains(index) && index >= 216 {
+            if distance(index) < distance(best) { best = index }
+        }
+        return UInt8(best)
     }
 }

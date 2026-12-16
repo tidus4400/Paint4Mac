@@ -8,7 +8,6 @@ struct PaintApp: App {
     var body: some Scene {
         WindowGroup {
             Workspace(editor: delegate.editor)
-                .onOpenURL { delegate.editor.open($0) }
         }
         .commands { PaintCommands(editor: delegate.editor) }
     }
@@ -16,6 +15,26 @@ struct PaintApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let editor = Editor()
+
+    // Big Sur's WindowGroup creates a scene per Open Documents event, even
+    // with an existing handler. Route the native event to our one editor.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(openDocuments(_:reply:)),
+            forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenDocuments))
+    }
+
+    private var opening = false
+    @objc func openDocuments(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard !opening, let items = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)),
+              items.numberOfItems > 0 else { return }
+        opening = true
+        defer { opening = false }
+        for index in 1...items.numberOfItems {
+            guard let url = items.atIndex(index)?.fileURLValue else { continue }
+            if !editor.openExternal(url) { break }
+        }
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -42,16 +61,22 @@ struct PaintCommands: Commands {
             Button("Close") { NSApp.terminate(nil) }.keyboardShortcut("w").disabled(editor.dialog != nil)
         }
         CommandGroup(replacing: .printItem) {
-            Button("Page Setup…") { NSPageLayout().runModal() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Set as Wallpaper (Centered)") { editor.setWallpaper(tiled: false) }
+                .disabled(!editor.canSetWallpaper)
+            Button("Set as Wallpaper (Tiled)") { editor.setWallpaper(tiled: true) }
+                .disabled(!editor.canSetWallpaper)
+            Divider()
+            Button("Print Preview…") { editor.printImage(preview: true) }
+            Button("Page Setup…") { NSPageLayout().runModal(with: .shared) }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Print…") { editor.printImage() }.keyboardShortcut("p")
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") {
                 if let text = activeText { text.undoManager?.undo() } else { editor.undo() }
-            }.keyboardShortcut("z").disabled(editor.dialog == nil && editor.past.isEmpty)
+            }.keyboardShortcut("z").disabled(editor.dialog == nil && !editor.canUndo)
             Button("Redo") {
                 if let text = activeText { text.undoManager?.redo() } else { editor.redo() }
-            }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(editor.dialog == nil && editor.future.isEmpty)
+            }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(editor.dialog == nil && !editor.canRedo)
         }
         CommandGroup(replacing: .pasteboard) {
             Button("Cut") {
@@ -75,12 +100,14 @@ struct PaintCommands: Commands {
             Toggle("Toolbox", isOn: $editor.toolboxVisible)
             Toggle("Color Box", isOn: $editor.colorsVisible)
             Toggle("Status Bar", isOn: $editor.statusVisible)
+            Toggle("Text Toolbar", isOn: $editor.textToolbarVisible)
             Divider()
             Button("Zoom In") { editor.changeZoom(1) }.keyboardShortcut("=").disabled(editor.zoom == 8)
             Button("Zoom Out") { editor.changeZoom(-1) }.keyboardShortcut("-").disabled(editor.zoom == 1)
             Button("Actual Size") { editor.zoom = 1 }.keyboardShortcut("0")
             Toggle("Show Grid", isOn: $editor.grid).keyboardShortcut("g").disabled(editor.zoom < 4)
             Toggle("Thumbnail", isOn: $editor.thumbnailVisible).disabled(editor.zoom == 1)
+            Toggle("View Bitmap", isOn: $editor.bitmapVisible).keyboardShortcut("f")
         }
         CommandMenu("Image") {
             Button("Flip Horizontal") { editor.transform { $0.flipped(horizontal: true) } }
@@ -102,6 +129,14 @@ struct PaintCommands: Commands {
             Button("Attributes…") { editor.dialog = .attributes }.keyboardShortcut("e")
             Button("Clear Image") { editor.clear() }.disabled(editor.selection != nil)
             Toggle("Draw Opaque", isOn: $editor.opaque)
+        }
+        CommandMenu("Colors") {
+            Button("Edit Colors…") {
+                editor.colorIndex = editor.palette.firstIndex(of: editor.foreground) ?? 0
+                editor.dialog = .swatch
+            }.disabled(editor.monochrome)
+            Button("Load Colors…") { editor.loadPalette() }.disabled(editor.monochrome)
+            Button("Save Colors…") { editor.savePalette() }
         }
     }
 }

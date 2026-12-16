@@ -23,9 +23,9 @@ git push origin refs/tags/v0.1.1
 
 ## Review and publish
 
-The tag workflow checks that the commit is on main and the tag matches the app and changelog. It runs the tests, builds both apps with `Scripts/build.sh` and verifies the extracted archives. Successful pushes to main also keep development artifacts in Actions for 30 days.
+The tag workflow checks that the commit is on main and the tag matches the app and changelog. Each architecture runs the [complete suite](Testing.md) on its own Mac, builds with `Scripts/build.sh` and exercises the extracted archive through Launch Services. Successful pushes to main also keep development artifacts in Actions for 30 days.
 
-Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. A separate job verifies the checksums and tag, then publishes the release with the matching changelog entry. A signing failure stops publication. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
+Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. Two fresh native Macs with read-only repository access verify the signed artifacts, compare the app in each DMG and ZIP, and run the external-open regression against each signed app. Publication requires both jobs to pass. The final job verifies checksums and the tag again before creating the release with the matching changelog entry. Only that job can write releases. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
 
 ## Verify the downloads
 

@@ -7,8 +7,8 @@
   <key>CFBundleIconFile</key><string>Paint4Mac</string>
   <key>CFBundleName</key><string>Paint4Mac</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.1.2</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -19,6 +19,22 @@
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>com.microsoft.bmp</string><string>public.png</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>PCX image</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>com.zsoft.pcx</string></array>
+    </dict>
+  </array>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.zsoft.pcx</string>
+      <key>UTTypeDescription</key><string>PCX image</string>
+      <key>UTTypeConformsTo</key><array><string>public.image</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>pcx</string></array></dict>
     </dict>
   </array>
 </dict>

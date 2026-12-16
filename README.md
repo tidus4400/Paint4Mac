@@ -1,6 +1,13 @@
 # Paint4Mac
 
-A native SwiftUI bitmap editor for Intel and Apple Silicon Macs. Paint4Mac is an independent, white-room implementation inspired by the behavior of Paint in Windows 95. This first version covers the main drawing tools and bitmap workflow. It does not yet match every feature or pixel.
+[![Mac builds and releases](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml)
+[![Latest release](https://img.shields.io/github/v/release/tidus4400/Paint4Mac)](https://github.com/tidus4400/Paint4Mac/releases/latest)
+[![Total downloads](https://img.shields.io/github/downloads/tidus4400/Paint4Mac/total)](https://github.com/tidus4400/Paint4Mac/releases)
+[![macOS 11 or later](https://img.shields.io/badge/macOS-11%2B-444444?logo=apple)](#download)
+[![Intel and Apple Silicon](https://img.shields.io/badge/Mac-Intel%20%7C%20Apple%20Silicon-2764aa)](#download)
+[![MIT license](https://img.shields.io/github/license/tidus4400/Paint4Mac)](LICENSE)
+
+A native SwiftUI bitmap editor for Intel and Apple Silicon Macs. Paint4Mac is an independent, white-room implementation inspired by the behavior of Paint in Windows 95. It includes 16 drawing tools, three levels of undo, and BMP, PNG and PCX support.
 
 ## Download
 
@@ -28,7 +35,7 @@ Use a Mac with Xcode and its command-line tools. No third-party dependencies are
 
 Each app includes the matching Swift compatibility runtime for Big Sur. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
 
-To run the unit tests on a development Mac or a CI runner, use `swift test`. For [isolated manual testing](Documentation/Testing.md), transfer the app that matches the guest using a read-only disk image.
+Use `swift test` for the drawing and editor tests. [The full suite](Documentation/Testing.md) also checks SwiftUI views, native events and the packaged app in a graphical macOS session. Both processors must pass before signing and the signed packages must pass before publication.
 
 ## Draw
 
@@ -36,13 +43,16 @@ To run the unit tests on a development Mac or a CI runner, use `swift test`. For
 - Hold Shift to constrain a straight line, rectangle or ellipse. Double-click to finish a polygon. Draw the endpoints of a curve, then drag twice to bend it.
 - Select an area and drag to move it. Hold Option while dragging to copy. Use the Image menu to flip, rotate, stretch, skew or invert the selection or the whole drawing. Press Escape to cancel an unfinished gesture.
 - Use ⌘Z and ⇧⌘Z for three levels of undo and redo. Choose a zoom level from 100% to 800%. The pixel grid is available from 400%.
+- Open BMP, PNG or PCX in the same window from Finder. Opening the current file again keeps edits. PCX imports prompt for a new BMP or PNG on Save.
 - Use ⌘S to save a BMP or PNG. BMP export supports monochrome, 16 colors, 256 colors and 24-bit color. The default is 24-bit to preserve RGB colors. PNG import flattens transparency onto white.
+- Press ⌘E for canvas size and black-and-white mode. Physical dimensions use 96 pixels per inch. The Colors menu loads the first 28 swatches of a Windows RIFF palette and saves the displayed swatches to a .pal file.
+- Press ⌘F to view the bitmap alone. Click or press Escape to return. The File menu includes print preview and wallpaper commands for the active display. Save the drawing as a BMP or PNG to enable wallpaper.
 
 ## Design and scope
 
 SwiftUI owns the workspace, tools, palette, menu commands and editing sheets. A small AppKit canvas handles precise pointer input, scrolling and pixel rendering. Native Mac services handle files, fonts, clipboard and printing. The independent Swift drawing engine and BMP writer live in `Sources/PaintCore`.
 
-The [reference notes](Documentation/Behavior.md) describe observed Windows behavior. Outstanding differences include PCX import, palette file exchange, persistent patterned monochrome drawing, physical measurement units, the dedicated bitmap view and wallpaper commands. Mac print controls and text insertion differ from the original dialogs. Images are limited to 32,768 pixels per side and 33,554,432 pixels total.
+The [reference notes](Documentation/Behavior.md) describe observed Windows behavior. The print preview uses the macOS print panel, and text insertion uses a SwiftUI sheet. Rendering, fonts and pixel patterns can differ from Windows 95. Images are limited to 32,768 pixels per side and 33,554,432 pixels total.
 
 Read [the clean-room process](CONTRIBUTING.md) before contributing. No Microsoft code, artwork or installation media is included.
 

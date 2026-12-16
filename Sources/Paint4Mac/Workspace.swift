@@ -36,6 +36,24 @@ struct Workspace: View {
         }
         .background(Color(NSColor.windowBackgroundColor))
         .frame(minWidth: 790, idealWidth: 920, minHeight: 545, idealHeight: 655)
+        .overlay(Group {
+            if editor.bitmapVisible {
+                Button {
+                    editor.bitmapVisible = false
+                    editor.requestFocus?()
+                } label: {
+                    ZStack {
+                        Color.black
+                        Image(decorative: editor.image.cgImage, scale: 1)
+                            .resizable().interpolation(.none).scaledToFit()
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Return to editor")
+                .help("Click or press Escape to return to the editor")
+            }
+        })
         .navigationTitle(editor.title)
         .sheet(item: $editor.dialog) { dialog in EditorDialog(editor: editor, dialog: dialog) }
     }
@@ -79,8 +97,8 @@ struct Workspace: View {
             action("folder", "Open") { editor.open() }
             action("square.and.arrow.down", "Save") { editor.save() }
             Divider().frame(height: 20)
-            action("arrow.uturn.backward", "Undo") { editor.undo() }.disabled(editor.past.isEmpty)
-            action("arrow.uturn.forward", "Redo") { editor.redo() }.disabled(editor.future.isEmpty)
+            action("arrow.uturn.backward", "Undo") { editor.undo() }.disabled(!editor.canUndo)
+            action("arrow.uturn.forward", "Redo") { editor.redo() }.disabled(!editor.canRedo)
             Divider().frame(height: 20)
             Text(editor.tool.rawValue).font(.headline).padding(.horizontal, 4)
             options
@@ -178,12 +196,12 @@ private struct Palette: View {
                     HStack(spacing: 4) {
                         ForEach(0..<14, id: \.self) { col in
                             let i = row * 14 + col
-                            chip(editor.palette[i])
+                            chip(editor.swatches[i])
                                 .frame(minWidth: 18, maxWidth: 34, minHeight: 22, maxHeight: 22)
                                 .overlay(SwatchInput { right, count in
-                                    if right { editor.background = editor.palette[i] }
-                                    else if count == 2 { editor.colorIndex = i; editor.dialog = .swatch }
-                                    else { editor.foreground = editor.palette[i] }
+                                    if right { editor.background = editor.swatches[i] }
+                                    else if count == 2 && !editor.monochrome { editor.colorIndex = i; editor.dialog = .swatch }
+                                    else { editor.foreground = editor.swatches[i] }
                                 })
                                 .help("Click for foreground, right-click for background, double-click to edit")
                         }
@@ -195,6 +213,7 @@ private struct Palette: View {
                 editor.colorIndex = editor.palette.firstIndex(of: editor.foreground) ?? 0
                 editor.dialog = .swatch
             } label: { Label("Edit Colors", systemImage: "paintpalette") }
+            .disabled(editor.monochrome)
         }
         .padding(.horizontal, 14).frame(height: 68)
     }

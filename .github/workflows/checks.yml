@@ -2,7 +2,7 @@ name: Mac builds and releases
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*.*.*']
   pull_request:
 
@@ -11,7 +11,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    name: Test and build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Intel
+            runner: macos-15-intel
+          - target: AppleSilicon
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,35 +37,26 @@ jobs:
             Scripts/release-notes.py
           fi
 
-      - name: Run unit tests
-        run: swift test
-
-      - name: Build and verify separate Intel and Apple Silicon archives
+      - name: Test the drawing engine, editor and release checks
         run: |
-          Scripts/build.sh
-          for target in Intel AppleSilicon; do
-            zip="build/Paint4Mac-$target-development.zip"
-            ditto -c -k --sequesterRsrc --keepParent "build/$target/Paint4Mac.app" "$zip"
-            ditto -x -k "$zip" "$RUNNER_TEMP/preview/$target"
-            Scripts/verify-app.sh "$RUNNER_TEMP/preview/$target/Paint4Mac.app" "$target"
-          done
+          python3 -m unittest discover -s Tests/Release
+          PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage
+          python3 Scripts/coverage.py "$(swift test --show-codecov-path)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the Intel build
+      - name: Build, extract and test Finder opens on the packaged app
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          Scripts/build.sh "$TARGET"
+          ditto -c -k --sequesterRsrc --keepParent "build/$TARGET/Paint4Mac.app" "build/Paint4Mac-$TARGET-development.zip"
+          Scripts/test-package.sh "$TARGET" build
+
+      - name: Keep the tested development build
         if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Paint4Mac-Intel-development-${{ github.sha }}
-          path: build/Paint4Mac-Intel-development.zip
-          if-no-files-found: error
-          retention-days: 30
-          compression-level: 0
-
-      - name: Keep the Apple Silicon build
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Paint4Mac-AppleSilicon-development-${{ github.sha }}
-          path: build/Paint4Mac-AppleSilicon-development.zip
+          name: Paint4Mac-${{ matrix.target }}-development-${{ github.sha }}
+          path: build/Paint4Mac-${{ matrix.target }}-development.zip
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -118,8 +118,32 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  publish:
+  verify-release:
+    name: Test signed ${{ matrix.target }} downloads
     needs: sign
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Intel
+            runner: macos-15-intel
+          - target: AppleSilicon
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-${{ github.sha }}
+          path: dist
+      - name: Verify the signed ZIP and DMG and run Finder regression tests
+        run: Scripts/test-package.sh "${{ matrix.target }}" dist --distribution
+
+  publish:
+    needs: verify-release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 import ImageIO
 import PaintCore
 
@@ -31,6 +30,13 @@ extension Bitmap {
     }
 
     init?(file: URL) {
+        if file.pathExtension.lowercased() == "pcx" {
+            guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size <= 257 * 1024 * 1024,
+                  let bytes = try? Data(contentsOf: file, options: .mappedIfSafe) else { return nil }
+            self.init(pcx: bytes)
+            return
+        }
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -40,31 +46,44 @@ extension Bitmap {
         self.init(cg: cg)
     }
 
+    /// A one-bit bitmap may have a colored palette. Keep those colors intact.
+    func sourceDepth(_ file: URL) -> BMPDepth {
+        guard file.pathExtension.lowercased() == "bmp",
+              let handle = try? FileHandle(forReadingFrom: file) else { return .trueColor }
+        defer { try? handle.close() }
+        guard let header = try? handle.read(upToCount: 30), header.count == 30,
+              header[28] == 1, header[29] == 0,
+              pixels.allSatisfy({ $0 == 0xff000000 || $0 == 0xffffffff }) else { return .trueColor }
+        return .monochrome
+    }
+
     var nsImage: NSImage {
         NSImage(cgImage: cgImage, size: NSSize(width: width, height: height))
     }
 }
 
 extension Editor {
-    func warn(_ message: String) {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.runModal()
-    }
+    func warn(_ message: String) { files.warn(message) }
 
     func mayDiscard() -> Bool {
+        guard dialog == nil else { return false }
         guard dirty else { return true }
-        let alert = NSAlert()
-        alert.messageText = "Save changes to “\(url?.lastPathComponent ?? "Untitled")”?"
-        alert.informativeText = "Closing without saving will discard your changes."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Don’t Save")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return save()
-        case .alertThirdButtonReturn: return true
-        default: return false
+        switch files.confirmChanges(url?.lastPathComponent ?? "Untitled") {
+        case .save: return save()
+        case .discard: return true
+        case .cancel: return false
         }
+    }
+
+    @discardableResult
+    func openExternal(_ file: URL) -> Bool {
+        guard file.isFileURL, dialog == nil else { return false }
+        defer { requestFocus?() }
+        // Finder can send the same URL again. Keep edits, selection, and undo.
+        if url?.standardizedFileURL != file.standardizedFileURL {
+            return open(file)
+        }
+        return true
     }
 
     func newImage() {
@@ -72,21 +91,25 @@ extension Editor {
         reset(Bitmap(width: image.width, height: image.height))
     }
 
-    func open(_ location: URL? = nil, paste: Bool = false) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.bmp, .png]
-        panel.prompt = paste ? "Insert" : "Open"
-        guard let file = location ?? (panel.runModal() == .OK ? panel.url : nil) else { return }
-        guard paste || mayDiscard() else { return }
+    @discardableResult
+    func open(_ location: URL? = nil, paste: Bool = false) -> Bool {
+        guard dialog == nil, let file = location ?? files.chooseSource(paste) else { return false }
         guard let bitmap = Bitmap(file: file) else {
             warn("This file is unreadable or larger than 32 megapixels.")
-            return
+            return false
         }
-        if paste { insert(bitmap) }
-        else {
-            reset(bitmap, url: file)
-            NSDocumentController.shared.noteNewRecentDocumentURL(file)
+        if paste { insert(bitmap); return true }
+        let changingUnsavedDrawing = dirty
+        guard mayDiscard() else { return false }
+        // A Save As from the discard prompt can have just written this path.
+        if changingUnsavedDrawing, url?.standardizedFileURL == file.standardizedFileURL && !dirty,
+           let updated = Bitmap(file: file) {
+            reset(updated, url: file, depth: updated.sourceDepth(file))
+        } else {
+            reset(bitmap, url: file, depth: bitmap.sourceDepth(file))
         }
+        files.recordRecent(file)
+        return true
     }
 
     @discardableResult
@@ -99,19 +122,12 @@ extension Editor {
         }
         var file = url
         var outputDepth = depth
-        if saveAs || file == nil || selectionOnly {
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.bmp, .png]
-            panel.nameFieldStringValue = selectionOnly ? "Selection.bmp" : url?.lastPathComponent ?? "Untitled.bmp"
-            panel.isExtensionHidden = false
-            let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 265, height: 28))
-            picker.addItems(withTitles: ["BMP • Monochrome", "BMP • 16 colors", "BMP • 256 colors", "BMP • 24-bit color"])
-            picker.selectItem(at: BMPDepth.allCases.firstIndex(of: depth) ?? 3)
-            panel.accessoryView = picker
-            panel.message = "Use .bmp with the color depth below, or .png for lossless PNG."
-            guard panel.runModal() == .OK else { return false }
-            file = panel.url
-            outputDepth = BMPDepth.allCases[picker.indexOfSelectedItem]
+        let imported = file?.pathExtension.lowercased() == "pcx"
+        if saveAs || file == nil || selectionOnly || imported {
+            let suggested = imported ? url?.deletingPathExtension().appendingPathExtension("bmp") : url
+            let name = selectionOnly ? "Selection.bmp" : suggested?.lastPathComponent ?? "Untitled.bmp"
+            guard let destination = files.chooseDestination(name, depth) else { return false }
+            (file, outputDepth) = destination
         }
         guard let file else { return false }
         do {
@@ -123,47 +139,45 @@ extension Editor {
             } else {
                 guard file.pathExtension.lowercased() == "bmp" else { warn("Choose a .bmp or .png file."); return false }
                 data = bitmap.bmpData(depth: outputDepth)
-                if outputDepth != .trueColor {
-                    let alert = NSAlert()
-                    alert.messageText = "Save with a limited palette?"
-                    alert.informativeText = "The saved file may use fewer colors than your drawing."
-                    alert.addButton(withTitle: "Save")
-                    alert.addButton(withTitle: "Cancel")
-                    guard alert.runModal() == .alertFirstButtonReturn else { return false }
-                }
+                guard outputDepth == .trueColor || (monochrome && outputDepth == .monochrome) || files.confirmPalette() else { return false }
             }
             try data.write(to: file, options: .atomic)
             if !selectionOnly {
                 saved = bitmap
                 url = file
                 depth = outputDepth
-                NSDocumentController.shared.noteNewRecentDocumentURL(file)
+                files.recordRecent(file)
             }
             return true
         } catch { warn(error.localizedDescription); return false }
     }
 
-    func copy(cut: Bool = false) {
+    func copy(cut: Bool = false, to pasteboard: NSPasteboard = .general) {
         guard let selection else { return }
-        let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         if pasteboard.writeObjects([selection.content.nsImage]), cut { clear() }
     }
 
-    func paste() {
-        guard let value = NSImage(pasteboard: .general),
+    func paste(from pasteboard: NSPasteboard = .general) {
+        guard let value = NSImage(pasteboard: pasteboard),
               let cg = value.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let bitmap = Bitmap(cg: cg) else { warn("Copy a bitmap before pasting."); return }
         insert(bitmap)
     }
 
-    func printImage() {
+    func printOperation(preview: Bool) -> NSPrintOperation {
         let view = NSImageView(frame: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         view.image = image.nsImage
         let info = NSPrintInfo.shared.copy() as! NSPrintInfo
         info.horizontalPagination = .fit
         info.verticalPagination = .fit
-        NSPrintOperation(view: view, printInfo: info).run()
+        let operation = NSPrintOperation(view: view, printInfo: info)
+        if preview { operation.printPanel.options.insert(.showsPreview) }
+        return operation
+    }
+
+    func printImage(preview: Bool = false) {
+        printOperation(preview: preview).run()
     }
 
     func addText(_ string: String, family: String, size: Int, bold: Bool, italic: Bool) {

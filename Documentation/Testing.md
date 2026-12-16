@@ -2,7 +2,19 @@
 
 ## Automated checks
 
-Run `swift test` with Xcode selected. The tests exercise bitmap bounds, all line directions, brushes, replacement erasing, spray bounds, flood fill, shapes, curves, masked selections, transforms and BMP encoding. BMP tests decode the resulting files independently with ImageIO, including odd widths and full palettes.
+Select Xcode and run `swift test` for the noninteractive Swift tests. The release-script tests run with `python3 -m unittest discover -s Tests/Release`. The seven graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
+
+| Area | Checks |
+| --- | --- |
+| Drawing engine | Pixel bounds, all line directions and brush tips, replacement erasing, spray, flood fill against a reference implementation, shape outlines, curves, selection masks, resizing and transforms |
+| Documents | Native Open Documents events, repeated requests, save/discard/cancel, failed writes, unreadable files, selection export, undo limits and dirty state |
+| Formats | BMP depths decoded independently with ImageIO, PNG orientation and transparency, PCX rows and palettes, Windows RIFF palette files, monochrome patterns |
+| Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions, dialog validation, wallpaper layout with a fake display |
+| Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close veto, print preview configuration |
+| Packages | Native architecture, compatibility library, bundle metadata, license, icon and signature, real application launches via Launch Services |
+| Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds and signed download integrity |
+
+No automated test changes a desktop wallpaper, submits a print job or writes to the general clipboard.
 
 Run `Scripts/build.sh` to build both apps. To build just one, pass `Intel` or `AppleSilicon`. Each bundle contains one native executable and the matching Swift concurrency library required on Big Sur. The architecture reported for each file must match the guest.
 
@@ -18,7 +30,21 @@ Scripts/verify-app.sh build/Intel/Paint4Mac.app Intel
 Scripts/verify-app.sh build/AppleSilicon/Paint4Mac.app AppleSilicon
 ```
 
-GitHub Actions runs the unit tests and builds both apps on pull requests and pushes to main. Development artifacts from successful main builds remain available for 30 days.
+GitHub Actions runs both architectures on [native macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for every branch push, pull request and version tag. Successful push builds retain development archives for 30 days. Both jobs must pass for release signing to start. After signing, two fresh Macs verify the signed DMGs, compare each mounted app against its ZIP, and rerun the Finder test on the extracted copy before publication.
+
+### Finder regression
+
+Run this only in an isolated graphical session with no instance of Paint4Mac open. Replace `Intel` with `AppleSilicon` for an Apple chip.
+
+```sh
+Scripts/build.sh Intel
+ditto -c -k --sequesterRsrc --keepParent build/Intel/Paint4Mac.app build/Paint4Mac-Intel-development.zip
+Scripts/test-package.sh Intel build
+```
+
+The test launches the packaged app both empty and with a file. It opens BMP and PNG files again, including filenames with spaces and non-ASCII text. It checks the original process and visible window number, checks the title when macOS exposes it, and finally sends an unreadable file and checks for an alert. The last step catches an app that ignores file events. The test stops only its own instance. It uses no screen captures or Accessibility permissions.
+
+To repeat the distribution checks on a Mac with matching hardware, place all four download packages and `SHA256SUMS.txt` under `dist` and run `Scripts/test-package.sh Intel dist --distribution` or the Apple Silicon equivalent.
 
 ## Guest testing
 
@@ -29,6 +55,8 @@ Use a separate guest for each architecture. Transfer the whole matching app bund
 3. On a new image, select a color and flood fill. Pick a contrasting color, add two lines of text, save to BMP and open it again.
 4. Invert the saved drawing. Try both ⌘W and the red window button, cancel each request, then undo. Confirm the full drawing and its undo history remain available.
 5. Check both the keyboard and toolbar, selection movement, 4× grid and brush widths. Keep print tests and file association changes inside a disposable guest.
+6. Reopen the current drawing from Finder after a change. Check that the Window menu lists one editor. Open another drawing, cancel the prompt and check the undo history. Repeat and discard, then confirm that only the second drawing remains.
+7. Open a PCX image and save to a fresh BMP. Try changing the Attributes units, undoing monochrome conversion, viewing the bitmap with ⌘F and exchanging a palette.
 
 ## Development coverage
 

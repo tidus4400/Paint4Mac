@@ -8,6 +8,7 @@ let package = Package(
     targets: [
         .target(name: "PaintCore"),
         .executableTarget(name: "Paint4Mac", dependencies: ["PaintCore"]),
-        .testTarget(name: "PaintCoreTests", dependencies: ["PaintCore"])
+        .testTarget(name: "PaintCoreTests", dependencies: ["PaintCore"]),
+        .testTarget(name: "Paint4MacTests", dependencies: ["Paint4Mac", "PaintCore"])
     ]
 )

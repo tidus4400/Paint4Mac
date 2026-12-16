@@ -40,7 +40,12 @@ struct PixelCanvas: NSViewRepresentable {
         scroll.backgroundColor = .underPageBackgroundColor
         let paper = Paper(editor)
         scroll.documentView = paper
-        editor.requestFocus = { [weak paper] in paper?.window?.makeFirstResponder(paper) }
+        editor.requestFocus = { [weak paper] in
+            guard let paper, let window = paper.window else { return }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(paper)
+        }
         return scroll
     }
 
@@ -169,7 +174,9 @@ final class Paper: NSView {
     override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 53: editor.cancel()
+        case 53:
+            if editor.bitmapVisible { editor.bitmapVisible = false }
+            else { editor.cancel() }
         case 51, 117: if editor.selection != nil { editor.clear() }
         case 36: editor.finish()
         default: super.keyDown(with: event)

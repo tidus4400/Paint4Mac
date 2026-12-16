@@ -20,13 +20,24 @@ final class Editor: ObservableObject {
     private(set) var revision: UInt64 = 0
     var image = Bitmap(width: 640, height: 480) {
         didSet {
+            if monochrome { image.makeMonochrome(patterned: true) }
             revision &+= 1
             objectWillChange.send()
         }
     }
-    lazy var saved = image
+    lazy var saved = image { didSet { savedMode = monochrome } }
+    private var savedMode = false
+    @Published private(set) var monochrome = false
+    var swatches: [UInt32] {
+        monochrome ? Self.grays : palette
+    }
+    private static let grays = (0..<28).map { i -> UInt32 in
+        let level = i < 14 ? i : 41 - i
+        return 0xff000000 | UInt32(level * 255 / 27) * 0x010101
+    }
     @Published var url: URL?
     @Published var depth: BMPDepth = .trueColor
+    private var colorDepth: BMPDepth = .trueColor
     @Published var tool: Tool = .pencil
     @Published var foreground: UInt32 = 0xff000000
     @Published var background: UInt32 = 0xffffffff
@@ -49,16 +60,25 @@ final class Editor: ObservableObject {
     @Published var colorsVisible = true
     @Published var statusVisible = true
     @Published var thumbnailVisible = false
+    @Published var bitmapVisible = false
+    @Published var textToolbarVisible = true
     @Published var dialog: Dialog?
     @Published var cursor: PixelPoint?
     @Published var selection: Selection?
     @Published var marquee: CGRect?
-    @Published var past: [Bitmap] = []
-    @Published var future: [Bitmap] = []
+    private struct Snapshot {
+        let bitmap: Bitmap
+        let monochrome: Bool
+    }
+    @Published private var history: [Snapshot] = []
+    @Published private var redoStack: [Snapshot] = []
+    var past: [Bitmap] { history.map(\.bitmap) }
+    var future: [Bitmap] { redoStack.map(\.bitmap) }
     var colorIndex = 0
     var textOrigin = PixelPoint(0, 0)
     var textInk: UInt32 = 0
     var textPaper: UInt32 = 0
+    var files = FileActions()
     var requestFocus: (() -> Void)?
     var zoomAnchor: PixelPoint?
     static let scales = [1, 2, 4, 6, 8]
@@ -76,7 +96,9 @@ final class Editor: ObservableObject {
 
     init() { saved = image }
 
-    var dirty: Bool { image != saved }
+    var canUndo: Bool { before != nil || !history.isEmpty }
+    var canRedo: Bool { before == nil && !redoStack.isEmpty }
+    var dirty: Bool { savedMode != monochrome || image != saved }
     var title: String { (url?.lastPathComponent ?? "Untitled") + (dirty ? " — Edited" : "") }
     var activeSize: Int {
         get {
@@ -106,20 +128,46 @@ final class Editor: ObservableObject {
 
     func reset(_ bitmap: Bitmap, url: URL? = nil, depth: BMPDepth = .trueColor) {
         finish()
+        monochrome = depth == .monochrome
         image = bitmap
-        saved = bitmap
+        saved = image
         self.url = url
         self.depth = depth
-        past = []
-        future = []
+        colorDepth = depth == .monochrome ? .trueColor : depth
+        history = []
+        redoStack = []
+        zoomAnchor = nil
+        bitmapVisible = false
+        cursor = nil
         zoom = 1
         grid = false
     }
 
-    func record(_ original: Bitmap) {
-        guard image != original else { return }
-        past = Array((past + [original]).suffix(3))
-        future = []
+    func setAttributes(width: Int, height: Int, monochrome newMode: Bool) {
+        guard Bitmap.isValidSize(width: width, height: height),
+              width != image.width || height != image.height || monochrome != newMode else { return }
+        finish()
+        let old = image, oldMode = monochrome
+        var result = image.resized(width: width, height: height, color: background)
+        if newMode && !oldMode { result.makeMonochrome(patterned: false) }
+        setMode(newMode)
+        image = result
+        record(old, previousMode: oldMode)
+    }
+
+    private func setMode(_ enabled: Bool) {
+        guard monochrome != enabled else { return }
+        if enabled { colorDepth = depth == .monochrome ? .trueColor : depth }
+        monochrome = enabled
+        depth = enabled ? .monochrome : colorDepth
+    }
+
+    func record(_ original: Bitmap, previousMode: Bool? = nil) {
+        let mode = previousMode ?? monochrome
+        guard image != original || mode != monochrome else { return }
+        history.append(Snapshot(bitmap: original, monochrome: mode))
+        if history.count > 3 { history.removeFirst() }
+        redoStack.removeAll()
     }
 
     private func completeGesture() {
@@ -146,16 +194,18 @@ final class Editor: ObservableObject {
     func undo() {
         if before != nil { cancel(); return }
         finish()
-        guard let old = past.popLast() else { return }
-        future.append(image)
-        image = old
+        guard let old = history.popLast() else { return }
+        redoStack.append(Snapshot(bitmap: image, monochrome: monochrome))
+        setMode(old.monochrome)
+        image = old.bitmap
     }
 
     func redo() {
         finish()
-        guard let next = future.popLast() else { return }
-        past.append(image)
-        image = next
+        guard let next = redoStack.popLast() else { return }
+        history.append(Snapshot(bitmap: image, monochrome: monochrome))
+        setMode(next.monochrome)
+        image = next.bitmap
     }
 
     func transform(_ operation: (Bitmap) -> Bitmap) {
@@ -193,25 +243,23 @@ final class Editor: ObservableObject {
     }
 
     func insert(_ bitmap: Bitmap) {
-        choose(.select)
         let old = image
-        if bitmap.width > image.width || bitmap.height > image.height {
-            let alert = NSAlert()
-            alert.messageText = "Enlarge the canvas to fit the image?"
-            alert.informativeText = "Keeping the current size clips pixels outside the canvas."
-            alert.addButton(withTitle: "Enlarge")
-            alert.addButton(withTitle: "Keep Size")
-            alert.addButton(withTitle: "Cancel")
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                let w = max(bitmap.width, image.width), h = max(bitmap.height, image.height)
+        var underlay = old
+        if bitmap.width > old.width || bitmap.height > old.height {
+            switch files.confirmPasteSize() {
+            case .enlarge:
+                let w = max(bitmap.width, old.width), h = max(bitmap.height, old.height)
                 guard Bitmap.isValidSize(width: w, height: h) else { warn("The combined image is too large."); return }
-                image = image.resized(width: w, height: h, color: background)
-            case .alertSecondButtonReturn: break
-            default: return
+                underlay = old.resized(width: w, height: h, color: background)
+            case .keepSize: break
+            case .cancel: return
             }
         }
-        selection = Selection(content: bitmap, origin: PixelPoint(0, 0), underlay: image)
+        // Switching tools commits any current selection. Wait until paste is accepted.
+        choose(.select)
+        var inserted = bitmap
+        if monochrome { inserted.makeMonochrome(patterned: true) }
+        selection = Selection(content: inserted, origin: PixelPoint(0, 0), underlay: underlay)
         renderSelection()
         record(old)
     }

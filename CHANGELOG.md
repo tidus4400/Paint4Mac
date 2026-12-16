@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## [0.1.2] - 2026-12-16
+
+### Fixed
+
+- Opening files from Finder reuses the editor. Opening the same file again keeps unsaved changes, selections and undo history.
+- Canceling a large paste keeps the current tool and selection. Unreadable files and unfinished dialog drafts are protected during document changes.
+- The 256-color BMP export picks the nearest shade on its gray ramp.
+
+### Added
+
+- Open PCX images and save a copy as BMP or PNG. Load and save Windows RIFF palettes in the Colors menu.
+- Enter canvas dimensions in pixels, inches or centimeters. Draw with patterned grays in black-and-white mode and undo a size and color change together.
+- View the bitmap without editor controls, collapse the text toolbar, preview a print and set a saved drawing as centered or tiled wallpaper.
+- Test both Mac builds on every branch push, pull request and release tag. The release workflow checks the signed packages and repeats the Finder tests before publication.
+
 ## [0.1.1] - 2026-12-16
 
 ### Changed
@@ -27,5 +42,6 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.2]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.2
 [0.1.1]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.1
 [0.1.0]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0

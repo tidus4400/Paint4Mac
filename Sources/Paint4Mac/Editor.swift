@@ -17,7 +17,13 @@ struct Selection {
 
 /// One document. A drag and all its intermediate previews count as one undo step.
 final class Editor: ObservableObject {
-    var image = Bitmap(width: 640, height: 480) { didSet { objectWillChange.send() } }
+    private(set) var revision: UInt64 = 0
+    var image = Bitmap(width: 640, height: 480) {
+        didSet {
+            revision &+= 1
+            objectWillChange.send()
+        }
+    }
     lazy var saved = image
     @Published var url: URL?
     @Published var depth: BMPDepth = .trueColor

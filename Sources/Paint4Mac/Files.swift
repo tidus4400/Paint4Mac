@@ -172,8 +172,11 @@ extension Editor {
         if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
         if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
         let label = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: textInk.nativeColor])
-        let rect = CGRect(x: CGFloat(textOrigin.x), y: CGFloat(image.height - textOrigin.y) - ceil(label.size().height),
-                          width: ceil(label.size().width), height: ceil(label.size().height))
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        let available = CGSize(width: image.width - textOrigin.x, height: 32768)
+        let size = label.boundingRect(with: available, options: options).size
+        let rect = CGRect(x: CGFloat(textOrigin.x), y: CGFloat(image.height - textOrigin.y) - ceil(size.height),
+                          width: ceil(size.width), height: ceil(size.height))
         image.draw { context in
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
@@ -181,7 +184,7 @@ extension Editor {
                 context.setFillColor(self.textPaper.nativeColor.cgColor)
                 context.fill(rect)
             }
-            label.draw(at: rect.origin)
+            label.draw(with: rect, options: options)
             NSGraphicsContext.restoreGraphicsState()
         }
         record(old)

@@ -1,6 +1,33 @@
 import SwiftUI
 import PaintCore
 
+/// Ask before the window disappears so Cancel preserves the editor and its undo stack.
+/// Forward other window events to the SwiftUI scene's original delegate.
+private final class CloseGuard: NSObject, NSWindowDelegate {
+    private let editor: Editor
+    private weak var original: NSWindowDelegate?
+
+    init(editor: Editor, original: NSWindowDelegate?) {
+        self.editor = editor
+        self.original = original
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard editor.mayDiscard(), original?.windowShouldClose?(sender) ?? true else { return false }
+        // The last window also triggers applicationShouldTerminate.
+        editor.saved = editor.image
+        return true
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || original?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        original?.responds(to: selector) == true ? original : super.forwardingTarget(for: selector)
+    }
+}
+
 /// AppKit provides uncoalesced button identity, tracking and pixel-aligned drawing on Big Sur.
 struct PixelCanvas: NSViewRepresentable {
     @ObservedObject var editor: Editor
@@ -22,6 +49,7 @@ struct PixelCanvas: NSViewRepresentable {
         let size = NSSize(width: editor.image.width * editor.zoom, height: editor.image.height * editor.zoom)
         if paper.frame.size != size {
             paper.setFrameSize(size)
+            paper.needsDisplay = true
             if let anchor = editor.zoomAnchor {
                 let viewport = scroll.contentView.bounds.size
                 let x = CGFloat(anchor.x * editor.zoom) - viewport.width / 2
@@ -30,13 +58,42 @@ struct PixelCanvas: NSViewRepresentable {
                 editor.zoomAnchor = nil
             }
         }
-        paper.needsDisplay = true
+        paper.refresh()
     }
 }
 
 final class Paper: NSView {
     let editor: Editor
     private var tracking: NSTrackingArea?
+    private var renderedRevision: UInt64?
+    private var renderedGrid = false
+    private var renderedMarquee: CGRect?
+
+    func refresh() {
+        protectWindow()
+        let grid = editor.grid && editor.zoom >= 4
+        let box = editor.marquee ?? editor.selection?.bounds
+        // Moving the pointer updates the status line without recopying the bitmap.
+        if renderedRevision != editor.revision || grid != renderedGrid || box != renderedMarquee {
+            renderedRevision = editor.revision
+            renderedGrid = grid
+            renderedMarquee = box
+            needsDisplay = true
+        }
+    }
+    private var closeGuard: CloseGuard?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // On Big Sur SwiftUI assigns its delegate after attaching the content view.
+        DispatchQueue.main.async { [weak self] in self?.protectWindow() }
+    }
+
+    private func protectWindow() {
+        guard let window, !(window.delegate is CloseGuard) else { return }
+        let guardDelegate = CloseGuard(editor: editor, original: window.delegate)
+        closeGuard = guardDelegate
+        window.delegate = guardDelegate
+    }
     init(_ editor: Editor) {
         self.editor = editor
         super.init(frame: NSRect(x: 0, y: 0, width: editor.image.width, height: editor.image.height))

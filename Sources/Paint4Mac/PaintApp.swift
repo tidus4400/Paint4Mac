@@ -20,16 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if editor.mayDiscard() { return .terminateNow }
-        if !sender.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
-            sender.sendAction(#selector(NSDocumentController.newDocument(_:)), to: nil, from: nil)
-        }
-        return .terminateCancel
+        editor.mayDiscard() ? .terminateNow : .terminateCancel
     }
 }
 
 struct PaintCommands: Commands {
     @ObservedObject var editor: Editor
+
+    private var activeText: NSTextView? { NSApp.keyWindow?.firstResponder as? NSTextView }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -40,20 +38,35 @@ struct PaintCommands: Commands {
             Button("Save") { editor.save() }.keyboardShortcut("s")
             Button("Save As…") { editor.save(as: true) }.keyboardShortcut("s", modifiers: [.command, .shift])
         }
+        CommandGroup(after: .saveItem) {
+            Button("Close") { NSApp.terminate(nil) }.keyboardShortcut("w").disabled(editor.dialog != nil)
+        }
         CommandGroup(replacing: .printItem) {
             Button("Page Setup…") { NSPageLayout().runModal() }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Print…") { editor.printImage() }.keyboardShortcut("p")
         }
         CommandGroup(replacing: .undoRedo) {
-            Button("Undo") { editor.undo() }.keyboardShortcut("z").disabled(editor.past.isEmpty)
-            Button("Redo") { editor.redo() }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(editor.future.isEmpty)
+            Button("Undo") {
+                if let text = activeText { text.undoManager?.undo() } else { editor.undo() }
+            }.keyboardShortcut("z").disabled(editor.dialog == nil && editor.past.isEmpty)
+            Button("Redo") {
+                if let text = activeText { text.undoManager?.redo() } else { editor.redo() }
+            }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(editor.dialog == nil && editor.future.isEmpty)
         }
         CommandGroup(replacing: .pasteboard) {
-            Button("Cut") { editor.copy(cut: true) }.keyboardShortcut("x").disabled(editor.selection == nil)
-            Button("Copy") { editor.copy() }.keyboardShortcut("c").disabled(editor.selection == nil)
-            Button("Paste") { editor.paste() }.keyboardShortcut("v")
+            Button("Cut") {
+                if let text = activeText { text.cut(nil) } else { editor.copy(cut: true) }
+            }.keyboardShortcut("x").disabled(editor.dialog == nil && editor.selection == nil)
+            Button("Copy") {
+                if let text = activeText { text.copy(nil) } else { editor.copy() }
+            }.keyboardShortcut("c").disabled(editor.dialog == nil && editor.selection == nil)
+            Button("Paste") {
+                if let text = activeText { text.paste(nil) } else { editor.paste() }
+            }.keyboardShortcut("v")
             Button("Clear Selection") { editor.clear() }.disabled(editor.selection == nil)
-            Button("Select All") { editor.selectAll() }.keyboardShortcut("a")
+            Button("Select All") {
+                if let text = activeText { text.selectAll(nil) } else { editor.selectAll() }
+            }.keyboardShortcut("a")
             Divider()
             Button("Copy To…") { editor.save(as: true, selectionOnly: true) }.disabled(editor.selection == nil)
             Button("Paste From…") { editor.open(paste: true) }

@@ -265,10 +265,11 @@ final class Editor: ObservableObject {
     }
 
     func changeZoom(_ delta: Int, anchor: PixelPoint? = nil) {
-        let i = (Self.scales.firstIndex(of: zoom) ?? 0) + delta
-        guard Self.scales.indices.contains(i) else { return }
+        let current = Self.scales.firstIndex(of: zoom) ?? 0
+        let next = min(Self.scales.count - 1, max(0, current + delta))
+        guard next != current else { return }
         zoomAnchor = anchor
-        zoom = Self.scales[i]
+        zoom = Self.scales[next]
     }
 
     private func clipped(_ p: PixelPoint) -> PixelPoint {

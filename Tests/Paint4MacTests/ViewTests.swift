@@ -140,6 +140,49 @@ final class ViewTests: XCTestCase {
         XCTAssertNil(editor.cursor)
     }
 
+    @MainActor func testWheelAndPinchZoomInScrolledCanvas() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let host = NSHostingView(rootView: PixelCanvas(editor: editor))
+        host.setFrameSize(NSSize(width: 300, height: 240))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+
+        func wheel(_ amount: Int32, command: Bool) throws {
+            let raw = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line,
+                                            wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0))
+            raw.flags = command ? .maskCommand : []
+            let event = try XCTUnwrap(NSEvent(cgEvent: raw))
+            scroll.scrollWheel(with: event)
+        }
+        try wheel(-1, command: false)
+        XCTAssertEqual(editor.zoom, 1)
+        try wheel(1, command: true)
+        XCTAssertEqual(editor.zoom, 2)
+        try wheel(-1, command: true)
+        XCTAssertEqual(editor.zoom, 1)
+
+        paper.scroll(NSPoint(x: 125, y: 80))
+        let pixel = NSPoint(x: 207.5, y: 131.5)
+        let pointer = paper.convert(pixel, to: nil)
+        for (delta, level) in [(0.2, 2), (0.2, 4), (0.2, 6), (0.2, 8), (0.2, 8), (-0.2, 6)] {
+            scroll.pinch(CGFloat(delta), phase: .changed, at: pointer)
+            XCTAssertEqual(editor.zoom, level)
+            XCTAssertEqual(paper.frame.width, CGFloat(editor.image.width * level))
+            let point = paper.convert(pointer, from: nil)
+            XCTAssertEqual(point.x / CGFloat(level), pixel.x, accuracy: 1)
+            XCTAssertEqual(point.y / CGFloat(level), pixel.y, accuracy: 1)
+        }
+        scroll.pinch(0, phase: .ended, at: pointer)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(editor.dirty)
+        XCTAssertFalse(editor.canUndo)
+        XCTAssertNil(editor.zoomAnchor)
+        XCTAssertEqual(scroll.magnification, 1, "Only the pixel canvas should scale")
+    }
+
     @MainActor func testEscapeReturnAndDeletionAreSelectionAware() async throws {
         _ = NSApplication.shared
         let editor = Editor()

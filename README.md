@@ -57,7 +57,8 @@ Use `swift test` for the drawing and editor tests. [The full suite](Documentatio
 - Choose from 16 tools. Click a swatch for the foreground, right-click for the background, or double-click to edit it. Right-drag to draw in the background color. Right-drag the eraser to replace only foreground pixels.
 - Hold Shift to constrain a straight line, rectangle or ellipse. Double-click to finish a polygon. Draw the endpoints of a curve, then drag twice to bend it.
 - Select an area and drag to move it. Hold Option while dragging to copy. Use the Image menu to flip, rotate, stretch, skew or invert the selection or the whole drawing. Press Escape to cancel an unfinished gesture.
-- Use ⌘Z and ⇧⌘Z for three levels of undo and redo. Choose a zoom level from 100% to 800%. The pixel grid is available from 400%.
+- Use ⌘Z and ⇧⌘Z for three levels of undo and redo. Press ⌘0 to return to actual size.
+- Point at the canvas and hold ⌘ while rolling the mouse wheel up to zoom in or down to zoom out. On a trackpad, spread two fingers to zoom in or pinch to zoom out. Zoom ranges from 100% to 800%, with a pixel grid available from 400%.
 - Open BMP, PNG or PCX in the same window from Finder. Opening the current file again keeps edits. PCX imports prompt for a new BMP or PNG on Save.
 - Use ⌘S to save a BMP or PNG. BMP export supports monochrome, 16 colors, 256 colors and 24-bit color. The default is 24-bit to preserve RGB colors. PNG import flattens transparency onto white.
 - Press ⌘E for canvas size and black-and-white mode. Physical dimensions use 96 pixels per inch. The Colors menu loads the first 28 swatches of a Windows RIFF palette and saves the displayed swatches to a .pal file.

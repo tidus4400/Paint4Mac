@@ -5,8 +5,8 @@ import PaintCore
 struct PixelCanvas: NSViewRepresentable {
     @ObservedObject var editor: Editor
 
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+    func makeNSView(context: Context) -> CanvasScrollView {
+        let scroll = CanvasScrollView()
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
@@ -22,14 +22,62 @@ struct PixelCanvas: NSViewRepresentable {
         return scroll
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let paper = scroll.documentView as? Paper else { return }
+    func updateNSView(_ scroll: CanvasScrollView, context: Context) {
+        scroll.updatePaper()
+    }
+}
+
+/// Keep scrolling and pinch input local to the canvas, including the space around the paper.
+final class CanvasScrollView: NSScrollView {
+    private var gestures = ZoomGestures()
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let steps = gestures.wheel(delta: event.scrollingDeltaY,
+                                        command: event.modifierFlags.contains(.command),
+                                        precise: event.hasPreciseScrollingDeltas,
+                                        inverted: event.isDirectionInvertedFromDevice,
+                                        phase: event.phase, momentum: event.momentumPhase) else {
+            super.scrollWheel(with: event)
+            return
+        }
+        zoom(by: steps, at: event.locationInWindow)
+    }
+
+    override func magnify(with event: NSEvent) {
+        pinch(event.magnification, phase: event.phase, at: event.locationInWindow)
+    }
+
+    func pinch(_ delta: CGFloat, phase: NSEvent.Phase, at location: NSPoint) {
+        zoom(by: gestures.pinch(delta, phase: phase), at: location)
+    }
+
+    private func zoom(by steps: Int, at location: NSPoint) {
+        guard steps != 0, let paper = documentView as? Paper else { return }
+        let editor = paper.editor
+        let previous = editor.zoom
+        let point = paper.convert(location, from: nil)
+        editor.changeZoom(steps)
+        guard previous != editor.zoom else { return }
+
+        // Resize now so the next event sees the new coordinates even before SwiftUI updates.
+        let ratio = CGFloat(editor.zoom) / CGFloat(previous)
+        let origin = paper.visibleRect.origin
+        let x = min(max(point.x, 0), paper.bounds.width)
+        let y = min(max(point.y, 0), paper.bounds.height)
+        updatePaper()
+        paper.scroll(NSPoint(x: max(0, origin.x + x * (ratio - 1)),
+                             y: max(0, origin.y + y * (ratio - 1))))
+    }
+
+    func updatePaper() {
+        guard let paper = documentView as? Paper else { return }
+        let editor = paper.editor
         let size = NSSize(width: editor.image.width * editor.zoom, height: editor.image.height * editor.zoom)
         if paper.frame.size != size {
             paper.setFrameSize(size)
             paper.needsDisplay = true
             if let anchor = editor.zoomAnchor {
-                let viewport = scroll.contentView.bounds.size
+                let viewport = contentView.bounds.size
                 let x = CGFloat(anchor.x * editor.zoom) - viewport.width / 2
                 let y = CGFloat(anchor.y * editor.zoom) - viewport.height / 2
                 paper.scroll(NSPoint(x: max(0, x), y: max(0, y)))

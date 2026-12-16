@@ -4,6 +4,7 @@
 
 ### Added
 
+- Zoom around the pointer with ⌘ and the mouse wheel or a two-finger pinch on the trackpad. Both gestures work with any drawing tool.
 - Install Paint4Mac with `brew install --cask tidus4400/tap/paint4mac` and upgrade through Homebrew. The tap selects the correct download for Intel or Apple Silicon.
 
 ## [0.1.3] - 2026-12-16

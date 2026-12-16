@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-Select Xcode and run `swift test` for the noninteractive Swift tests. Run `python3 -m unittest discover -s Tests/Release` for release checks. These use the system Ruby YAML parser to read the workflow. The eight graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
+Select Xcode and run `swift test` for the noninteractive Swift tests. Run `python3 -m unittest discover -s Tests/Release` for release checks. These use the system Ruby YAML parser to read the workflow. The graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
 
 | Area | Checks |
 | --- | --- |
@@ -10,7 +10,7 @@ Select Xcode and run `swift test` for the noninteractive Swift tests. Run `pytho
 | Documents | Native Open Documents events, repeated requests, save/discard/cancel, failed writes, unreadable files, selection export, undo limits and dirty state |
 | Formats | BMP depths decoded independently with ImageIO, PNG orientation and transparency, PCX rows and palettes, Windows RIFF palette files, monochrome patterns |
 | Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions and dialog validation |
-| Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close and quit cancellation, live menu actions and validation, print preview configuration |
+| Graphical session | Workspace, tool icons, editing sheets, canvas input, Command-scroll and pinch zoom around the pointer, marquee and grid rendering, close and quit cancellation, live menu actions and validation, print preview configuration |
 | Packages | Native architecture, compatibility library, bundle metadata, license, icon and signature, real application launches via Launch Services |
 | Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds, release-tag CodeQL checks and signed download integrity |
 
@@ -59,6 +59,7 @@ Use a separate guest for each architecture. Transfer the whole matching app bund
 5. Check both the keyboard and toolbar, selection movement, 4× grid and brush widths. Keep print tests and file association changes inside a disposable guest.
 6. Reopen the current drawing from Finder after a change. Check that the Window menu lists one editor. Open another drawing, cancel the prompt and check the undo history. Repeat and discard, then confirm that only the second drawing remains.
 7. Open a PCX image and save to a fresh BMP. Try changing the Attributes units, undoing monochrome conversion, viewing the bitmap with ⌘F and exchanging a palette.
+8. Zoom in on an off-center pixel with ⌘ and the mouse wheel, then zoom out. Repeat by spreading and pinching two fingers on a trackpad. Check that the pixel stays under the pointer until the canvas reaches an edge. Verify that zoom stops at 100% and 800%, ordinary scrolling pans a large image and ⌘Z still undoes the last edit.
 
 ## Development coverage
 

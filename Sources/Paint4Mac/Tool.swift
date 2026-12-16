@@ -16,7 +16,7 @@ enum Tool: String, CaseIterable {
         case .eraser: return "Right-drag to replace only the foreground color."
         case .bucket: return "Click a region to fill it with the foreground or background."
         case .sample: return "Click to sample foreground. Right-click for background."
-        case .zoom: return "Click to zoom in. Right-click to zoom out."
+        case .zoom: return "Click to zoom in. Right-click to zoom out. You can also ⌘-scroll or pinch."
         case .spray: return "Hold to spray at the pointer."
         case .text: return "Click the upper-left corner for your text."
         case .polygon: return "Click for each corner. Double-click to close. Esc cancels."

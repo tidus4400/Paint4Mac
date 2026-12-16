@@ -35,7 +35,7 @@ Use a Mac with Xcode and its command-line tools. No third-party dependencies are
 
 Each app includes the matching Swift compatibility runtime for Big Sur. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
 
-Use `swift test` for the drawing and editor tests. [The full suite](Documentation/Testing.md) also checks SwiftUI views, native events and the packaged app in a graphical macOS session. Both processors must pass before signing and the signed packages must pass before publication.
+Use `swift test` for the drawing and editor tests. [The full suite](Documentation/Testing.md) also checks SwiftUI views, native events and the packaged app in a graphical macOS session. Both Mac builds and CodeQL must pass on the same commit before signing. GitHub verifies the signed packages and checks CodeQL again before publication.
 
 ## Draw
 

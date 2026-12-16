@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Releases now wait for CodeQL to pass on the exact commit before signing and check it again before publication.
+
 ### Removed
 
 - Removed the commands for setting a drawing as centered or tiled desktop wallpaper.

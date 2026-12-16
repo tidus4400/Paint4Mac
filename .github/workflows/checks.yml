@@ -61,10 +61,27 @@ jobs:
           retention-days: 30
           compression-level: 0
 
+  codeql:
+    name: Require CodeQL on the exact commit
+    if: github.event_name == 'push' && github.repository == 'tidus4400/Paint4Mac' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for GitHub's default CodeQL workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Scripts/codeql_gate.py
+
   sign:
     name: Sign release with Developer ID
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'tidus4400/Paint4Mac'
-    needs: build
+    needs: [build, codeql]
     environment: macos-signing
     runs-on: macos-15
     timeout-minutes: 15
@@ -121,6 +138,9 @@ jobs:
   verify-release:
     name: Test signed ${{ matrix.target }} downloads
     needs: sign
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -141,9 +161,13 @@ jobs:
           path: dist
       - name: Verify the signed ZIP and DMG and run Finder regression tests
         run: Scripts/test-package.sh "${{ matrix.target }}" dist --distribution
+      - name: Recheck CodeQL after signing and package tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 Scripts/codeql_gate.py --timeout 0
 
   publish:
-    needs: verify-release
+    needs: [verify-release, codeql]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

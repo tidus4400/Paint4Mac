@@ -12,7 +12,7 @@ Select Xcode and run `swift test` for the noninteractive Swift tests. The releas
 | Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions and dialog validation |
 | Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close and quit cancellation, live menu actions and validation, print preview configuration |
 | Packages | Native architecture, compatibility library, bundle metadata, license, icon and signature, real application launches via Launch Services |
-| Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds and signed download integrity |
+| Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds, missing or unsuccessful CodeQL analyses, stale scan results and signed download integrity |
 
 No automated test submits a print job or writes to the general clipboard.
 
@@ -30,7 +30,7 @@ Scripts/verify-app.sh build/Intel/Paint4Mac.app Intel
 Scripts/verify-app.sh build/AppleSilicon/Paint4Mac.app AppleSilicon
 ```
 
-GitHub Actions runs both architectures on [native macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for every branch push, pull request and version tag. Successful push builds retain development archives for 30 days. Both jobs must pass for release signing to start. After signing, two fresh Macs verify the signed DMGs, compare each mounted app against its ZIP, and rerun the Finder test on the extracted copy before publication.
+GitHub Actions runs both architectures on [native macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for every branch push, pull request and version tag. Successful push builds retain development archives for 30 days. Both jobs and the [CodeQL check for that commit](Releasing.md#wait-for-codeql) must pass for release signing to start. After signing, two fresh Macs verify the signed DMGs, compare each mounted app against its ZIP, and rerun the Finder test on the extracted copy before publication.
 
 ### Finder regression
 

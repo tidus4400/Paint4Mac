@@ -37,6 +37,6 @@ Run graphical tests and launch the app only in isolated macOS guests or disposab
 ## Changes and releases
 
 - Document user-visible changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). Keep dated entries intact. Update the README and test instructions when behavior or commands change.
-- [GitHub Actions](.github/workflows/checks.yml) tests both architectures on branch pushes, pull requests and version tags. Preserve the signed-package checks before publication.
+- [GitHub Actions](.github/workflows/checks.yml) tests both architectures on branch pushes, pull requests and version tags. Keep the CodeQL checks before signing and after signed-package verification. They require a passing default scan on `main` for the exact release commit, including Actions, Python and Swift.
 - For a requested release, follow [Releasing.md](Documentation/Releasing.md). Tag the tested commit on main. Keep Developer ID signing in the protected `macos-signing` environment. Signing and notarization are separate. The workflow currently signs only.
 - Keep credentials, VM images, guest account details, personal paths and generated builds out of Git.

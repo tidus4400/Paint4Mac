@@ -21,6 +21,14 @@ git tag -a v0.1.1 -m "Paint4Mac 0.1.1"
 git push origin refs/tags/v0.1.1
 ```
 
+## Wait for CodeQL
+
+GitHub's default CodeQL setup scans pushes to main. The [release workflow](../.github/workflows/checks.yml) checks the scan on both main pushes and release tags. [The gate](../Scripts/codeql_gate.py) matches the full commit SHA, repository, branch and GitHub-managed workflow path using the [workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs). A newer commit on main cannot satisfy a tag's check.
+
+The latest matching run and its [analysis jobs](https://docs.github.com/en/rest/actions/workflow-jobs) must complete successfully, including Actions, Python and Swift. The workflow waits up to an hour for a missing or pending scan. Failure, cancellation, skipped languages or an incomplete response block signing. The signed-package jobs check again before publication in case a new scan started during approval or signing.
+
+If blocked, inspect the CodeQL run for the commit in Actions. Resolve the cause and rerun the full CodeQL analysis for that commit, then retry the blocked release jobs. If the code needs a fix, publish from a newly tested commit. Keep the required language list and its tests in sync with the repository's CodeQL configuration.
+
 ## Review and publish
 
 The tag workflow checks that the commit is on main and the tag matches the app and changelog. Each architecture runs the [complete suite](Testing.md) on its own Mac, builds with `Scripts/build.sh` and exercises the extracted archive through Launch Services. Successful pushes to main also keep development artifacts in Actions for 30 days.

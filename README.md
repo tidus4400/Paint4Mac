@@ -1,5 +1,9 @@
 # Paint4Mac
 
+<img src="Resources/Paint4Mac.svg" align="right" width="88" height="88" alt="Paint4Mac app icon">
+
+Paint4Mac is a native Mac bitmap editor inspired by Paint in Windows 95. Draw pixel art, touch up images and add text with 16 tools. Open and save BMP and PNG files, or import a PCX image.
+
 [![Mac builds and releases](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml)
 [![Latest release](https://img.shields.io/github/v/release/tidus4400/Paint4Mac)](https://github.com/tidus4400/Paint4Mac/releases/latest)
 [![Total downloads](https://img.shields.io/github/downloads/tidus4400/Paint4Mac/total)](https://github.com/tidus4400/Paint4Mac/releases)
@@ -7,71 +11,88 @@
 [![Intel and Apple Silicon](https://img.shields.io/badge/Mac-Intel%20%7C%20Apple%20Silicon-2764aa)](#download)
 [![MIT license](https://img.shields.io/github/license/tidus4400/Paint4Mac)](LICENSE)
 
-A native SwiftUI bitmap editor for Intel and Apple Silicon Macs. Paint4Mac is an independent, white-room implementation inspired by the behavior of Paint in Windows 95. It includes 16 drawing tools, three levels of undo, and BMP, PNG and PCX support.
+[Installation](#installation) · [Features](#features) · [Quick start](#quick-start) · [User guide](Documentation/UserGuide.md) · [Build from source](#build-from-source) · [Changelog](CHANGELOG.md)
 
-## Download
+## Installation
 
-Paint4Mac requires macOS 11 or later. Open **Apple menu → About This Mac** and choose the row that matches your Mac.
+Paint4Mac runs on **macOS 11 Big Sur or later**. Choose a [direct download](#download) or [install with Homebrew](#homebrew). Both methods install the latest stable release.
 
-| About This Mac shows | Version | Disk image | ZIP archive |
+### Download
+
+Open **Apple menu → About This Mac**, look for **Chip** or **Processor** and download **one** file from the matching row. The DMG and ZIP contain the same app.
+
+| About This Mac shows | Mac version | Disk image | ZIP archive |
 | --- | --- | --- | --- |
-| **Chip** with an Apple name, such as Apple M1 | Apple Silicon | [Download DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.dmg) | [Download ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.zip) |
-| **Processor** with an Intel name, such as Intel Core i5 | Intel | [Download DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.dmg) | [Download ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.zip) |
+| **Chip** with an Apple name, such as M1 | Apple Silicon | [Apple Silicon DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.dmg) | [Apple Silicon ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.zip) |
+| **Processor** with an Intel name, such as Core i5 | Intel | [Intel DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.dmg) | [Intel ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.zip) |
 
-Download one file. Open the DMG and drag Paint4Mac into Applications, or unzip the ZIP and move the app there. Published builds use Apple Developer ID signing. Apple has not notarized the app, so macOS may block the first launch.
+- **DMG** — Open the disk image, drag **Paint4Mac** to **Applications**, then eject the disk image.
+- **ZIP** — Double-click the archive and move **Paint4Mac** to **Applications**.
 
-[SHA-256 checksums](https://github.com/tidus4400/Paint4Mac/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/tidus4400/Paint4Mac/releases) · [Changelog](CHANGELOG.md)
+Open **Paint4Mac** from **Applications**. To update later, quit the app and replace it with a fresh download for the same Mac.
 
-Starting with v0.1.1, each download supports one processor family. [Version 0.1.0](https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0) remains available as a universal app.
+[Latest release notes](https://github.com/tidus4400/Paint4Mac/releases/latest) · [SHA-256 checksums](https://github.com/tidus4400/Paint4Mac/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/tidus4400/Paint4Mac/releases)
 
-## Install with Homebrew
+### Homebrew
 
-Install from the [Paint4Mac tap](https://github.com/tidus4400/homebrew-tap) on a Mac with Homebrew. It selects the correct disk image for your processor and checks its SHA-256 digest.
+If you use Homebrew, install from the [Paint4Mac tap](https://github.com/tidus4400/homebrew-tap). Homebrew selects the correct build for your Mac.
 
 ```sh
 brew install --cask tidus4400/tap/paint4mac
 ```
 
-The tap tracks stable releases. To upgrade an existing Homebrew installation, run
+Open **Paint4Mac** from **Applications**. To update a Homebrew installation, quit Paint4Mac and run
 
 ```sh
 brew update
 brew upgrade --cask paint4mac
 ```
 
+### First launch
+
+We sign release builds with Apple Developer ID. Apple has not yet notarized the app. If macOS blocks the app, check that you downloaded it from this project and follow [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
+
+## Features
+
+| Task | What you can do |
+| --- | --- |
+| [Draw and paint](Documentation/UserGuide.md#drawing-tools) | Use a one-pixel pencil, four brush tips, an airbrush, an eraser, fills, lines, curves, shapes and text. |
+| [Work with color](Documentation/UserGuide.md#colors-and-palettes) | Pick colors from the canvas, edit 28 swatches, exchange Windows palettes and draw in black and white. |
+| [Edit a selection](Documentation/UserGuide.md#selections-and-pasting) | Select a rectangle or trace an outline. Move, duplicate, delete or export just that area. Undo or redo up to three edits. |
+| [Resize and transform](Documentation/UserGuide.md#canvas-size-and-transforms) | Crop or extend the canvas. Flip, rotate, stretch, skew or invert the selection or the full image. |
+| [Inspect pixels](Documentation/UserGuide.md#zoom-and-navigation) | Zoom from 100% to 800%, show a thumbnail above 100% and turn on the pixel grid at 400% or higher. |
+| [Save and print](Documentation/UserGuide.md#files-and-printing) | Save PNG or BMP, convert PCX to either format, choose a BMP color depth and preview a print. |
+
+## Quick start
+
+1. Launch Paint4Mac. Start on the blank white canvas or press **⌘O** to open an image.
+2. Choose **Brush** in the left toolbox. Pick a tip and size in the top bar, click a color at the bottom, then drag on the canvas.
+3. Choose **Text**, click where the words should start, type a caption and press **⌘Return** to insert it. Use **⌘Z** to undo.
+4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format.
+
+**Opening a transparent PNG?** Paint4Mac places the image on a white background. Use **Save As…** with a new filename to preserve the original transparency.
+
+Press **⌘=** to zoom in, **⌘−** to zoom out and **⌘0** for actual size. The [new zoom gestures](Documentation/UserGuide.md#development-builds) for **⌘ + mouse wheel** and **trackpad pinch** are available in development builds only.
+
+[All 16 tools](Documentation/UserGuide.md#drawing-tools) · [Keyboard shortcuts](Documentation/UserGuide.md#keyboard-shortcuts) · [File formats and printing](Documentation/UserGuide.md#files-and-printing)
+
 ## Build from source
 
-Use a Mac with Xcode and its command-line tools. No third-party dependencies are required. Run `Scripts/build.sh` to build both apps, or choose one target.
+With Xcode selected on your Mac, run the following commands to build both apps from the main branch.
 
-| Build command | Output | Architecture |
+```sh
+git clone https://github.com/tidus4400/Paint4Mac.git
+cd Paint4Mac
+Scripts/build.sh
+```
+
+| Build just one version | Local app | Architecture |
 | --- | --- | --- |
-| `Scripts/build.sh Intel` | `build/Intel/Paint4Mac.app` | `x86_64` |
 | `Scripts/build.sh AppleSilicon` | `build/AppleSilicon/Paint4Mac.app` | `arm64` |
+| `Scripts/build.sh Intel` | `build/Intel/Paint4Mac.app` | `x86_64` |
 
-Each app includes the matching Swift compatibility runtime for Big Sur. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
+If you already have a checkout, run `Scripts/build.sh` from its root to build your current branch. Local builds use ad hoc signatures. See [development instructions](CONTRIBUTING.md#development), [testing on both Macs](Documentation/Testing.md) and [release signing](Documentation/Releasing.md).
 
-Use `swift test` for the drawing and editor tests. [The full suite](Documentation/Testing.md) also checks SwiftUI views, native events and the packaged app in a graphical macOS session. Branch pushes and pull requests run the regular tests on both Mac architectures. Only release tags trigger [CodeQL scans](Documentation/Releasing.md#codeql-on-release-tags) for GitHub Actions, Python and Swift. Both builds and all three scans must pass on the tagged commit before signing. GitHub verifies the signed packages before publication.
+## About Paint4Mac
 
-## Draw
-
-- Choose from 16 tools. Click a swatch for the foreground, right-click for the background, or double-click to edit it. Right-drag to draw in the background color. Right-drag the eraser to replace only foreground pixels.
-- Hold Shift to constrain a straight line, rectangle or ellipse. Double-click to finish a polygon. Draw the endpoints of a curve, then drag twice to bend it.
-- Select an area and drag to move it. Hold Option while dragging to copy. Use the Image menu to flip, rotate, stretch, skew or invert the selection or the whole drawing. Press Escape to cancel an unfinished gesture.
-- Use ⌘Z and ⇧⌘Z for three levels of undo and redo. Press ⌘0 to return to actual size.
-- Point at the canvas and hold ⌘ while rolling the mouse wheel up to zoom in or down to zoom out. On a trackpad, spread two fingers to zoom in or pinch to zoom out. Zoom ranges from 100% to 800%, with a pixel grid available from 400%.
-- Open BMP, PNG or PCX in the same window from Finder. Opening the current file again keeps edits. PCX imports prompt for a new BMP or PNG on Save.
-- Use ⌘S to save a BMP or PNG. BMP export supports monochrome, 16 colors, 256 colors and 24-bit color. The default is 24-bit to preserve RGB colors. PNG import flattens transparency onto white.
-- Press ⌘E for canvas size and black-and-white mode. Physical dimensions use 96 pixels per inch. The Colors menu loads the first 28 swatches of a Windows RIFF palette and saves the displayed swatches to a .pal file.
-- Press ⌘F to view the bitmap alone. Click or press Escape to return. Choose File → Print Preview to check the page before printing.
-
-## Design and scope
-
-SwiftUI owns the workspace, tools, palette and editing sheets. AppKit hosts them in one window, routes file opens, validates menus and handles precise pointer input, scrolling and pixel rendering. Native Mac services handle files, fonts, clipboard and printing. The independent Swift drawing engine and BMP writer live in `Sources/PaintCore`.
-
-The [reference notes](Documentation/Behavior.md) describe observed Windows behavior. The print preview uses the macOS print panel, and text insertion uses a SwiftUI sheet. Rendering, fonts and pixel patterns can differ from Windows 95. Images are limited to 32,768 pixels per side and 33,554,432 pixels total.
-
-Read [the clean-room process](CONTRIBUTING.md) before contributing. No Microsoft code, artwork or installation media is included.
-
-## License
-
-[MIT](LICENSE). Paint4Mac is independent of Microsoft.
+Paint4Mac is an independent, [MIT-licensed](LICENSE) project built with SwiftUI and AppKit. It follows a [clean-room process](CONTRIBUTING.md#clean-room-development) based on [observations of Windows 95 Paint](Documentation/Behavior.md). The project uses original code and artwork and has no affiliation with Microsoft.

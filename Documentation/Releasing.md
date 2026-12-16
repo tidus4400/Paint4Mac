@@ -13,8 +13,9 @@ The two packages for each target contain the same app. Preserve the original uni
 
 1. Edit `CFBundleShortVersionString` in `Resources/Info.plist` and increment the integer `CFBundleVersion`. Both apps use the same version and build number.
 2. Keep `## Unreleased` at the top of `CHANGELOG.md`. Move the changes for this version to the next section, using a heading such as `## [0.1.1] - 2026-12-16`. Add the version link at the end of the file. The section becomes the release notes.
-3. Run `Scripts/release-notes.py v0.1.1` with the intended tag, then commit the version and changelog together. Push to main and check [the Mac build](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml).
-4. Tag the tested commit. Substitute the next version each time. Published versions keep their original tags and assets.
+3. Review the [README](../README.md) and [user guide](UserGuide.md). Update any development-only labels for features included in this release and confirm the installation links match the filenames above.
+4. Run `Scripts/release-notes.py v0.1.1` with the intended tag, then commit the version, changelog and documentation together. Push to main and check [both Mac builds](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml).
+5. Tag the tested commit. Substitute the next version each time. Published versions keep their original tags and assets.
 
 ```sh
 git tag -a v0.1.1 -m "Paint4Mac 0.1.1"

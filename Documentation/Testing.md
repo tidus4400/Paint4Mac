@@ -1,8 +1,28 @@
 # Verification
 
+## Before you start
+
+Test the same revision on **Intel** and **Apple Silicon**. Run the commands below from the repository root with Xcode selected. Keep app launches and graphical tests inside isolated macOS guests or disposable CI runners.
+
 ## Automated checks
 
-Select Xcode and run `swift test` for the noninteractive Swift tests. Run `python3 -m unittest discover -s Tests/Release` for release checks. These use the system Ruby YAML parser to read the workflow. The graphical checks require a Mac with a desktop session. On a disposable Mac, use `PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage` for the full suite. Generate the same source coverage table as CI with `python3 Scripts/coverage.py "$(swift test --show-codecov-path)"`.
+For the noninteractive Swift tests and release checks, run
+
+```sh
+swift test
+python3 -m unittest discover -s Tests/Release
+```
+
+The release checks use the system Ruby YAML parser. A plain `swift test` skips the tests that require a desktop session.
+
+In each isolated graphical session with Xcode, run the full Swift suite and generate the same coverage table as CI.
+
+```sh
+PAINT4MAC_UI_TESTS=1 swift test --enable-code-coverage
+python3 Scripts/coverage.py "$(swift test --show-codecov-path)"
+```
+
+### What the tests cover
 
 | Area | Checks |
 | --- | --- |
@@ -15,6 +35,8 @@ Select Xcode and run `swift test` for the noninteractive Swift tests. Run `pytho
 | Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds, release-tag CodeQL checks and signed download integrity |
 
 No automated test submits a print job or writes to the general clipboard.
+
+## Build and verify both apps
 
 Run `Scripts/build.sh` to build both apps. To build just one, pass `Intel` or `AppleSilicon`. Each bundle contains one native executable and the matching Swift concurrency library required on Big Sur. The architecture reported for each file must match the guest.
 
@@ -30,18 +52,25 @@ Scripts/verify-app.sh build/Intel/Paint4Mac.app Intel
 Scripts/verify-app.sh build/AppleSilicon/Paint4Mac.app AppleSilicon
 ```
 
+### GitHub Actions
+
 The [workflow](../.github/workflows/checks.yml) runs the regular tests on native Intel and Apple Silicon Macs for every branch push, pull request and version tag. Successful push builds retain development archives for 30 days.
 
 Only pushes of `v*.*.*` tags add [CodeQL scans](Releasing.md#codeql-on-release-tags) for GitHub Actions, Python and Swift. Signing requires both native builds and all three analyses to pass on that tag’s commit. Two fresh Macs then verify the signed DMGs, compare each mounted app against its ZIP and repeat the Finder test on the extracted copy. Publication requires both signed-package checks and all three scans.
 
-### Finder regression
+## Finder regression
 
-Run this only in an isolated graphical session with no instance of Paint4Mac open. Replace `Intel` with `AppleSilicon` for an Apple chip.
+Run this in each isolated graphical session with no instance of Paint4Mac open. The following commands select the package matching the current test system.
 
 ```sh
-Scripts/build.sh Intel
-ditto -c -k --sequesterRsrc --keepParent build/Intel/Paint4Mac.app build/Paint4Mac-Intel-development.zip
-Scripts/test-package.sh Intel build
+case "$(uname -m)" in
+    x86_64) target=Intel ;;
+    arm64) target=AppleSilicon ;;
+    *) echo "Unsupported Mac architecture" >&2; exit 1 ;;
+esac
+Scripts/build.sh "$target"
+ditto -c -k --sequesterRsrc --keepParent "build/$target/Paint4Mac.app" "build/Paint4Mac-$target-development.zip"
+Scripts/test-package.sh "$target" build
 ```
 
 The test launches the packaged app both empty and with a file. It opens BMP and PNG files again, including filenames with spaces and non-ASCII text. It checks the original process and visible window number, checks the title when macOS exposes it, and finally sends an unreadable file and checks for an alert. The last step catches an app that ignores file events. The test stops only its own instance. It uses no screen captures or Accessibility permissions.
@@ -50,7 +79,7 @@ To repeat the distribution checks on a Mac with matching hardware, place all fou
 
 ## Guest testing
 
-Use a separate guest for each architecture. Transfer the whole matching app bundle, including its Frameworks directory. A read-only disk image is sufficient. There is no need to share a home folder or sign in to a cloud account.
+Use a separate guest for each architecture. See the [user guide](UserGuide.md) for the controls and expected behavior. Transfer the whole matching app bundle, including its Frameworks directory. A read-only disk image is sufficient. There is no need to share a home folder or sign in to a cloud account.
 
 1. Check `uname -m` and `sw_vers` in the guest. Launch the app. Expect a 640 × 480 white image with the pencil selected.
 2. Open an odd-width 24-bit BMP with different colors at each corner. Check the orientation, add two strokes, invert, undo and redo. Save, quit, reopen and compare the pixels.
@@ -62,6 +91,17 @@ Use a separate guest for each architecture. Transfer the whole matching app bund
 8. Zoom in on an off-center pixel with ⌘ and the mouse wheel, then zoom out. Repeat by spreading and pinching two fingers on a trackpad. Check that the pixel stays under the pointer until the canvas reaches an edge. Verify that zoom stops at 100% and 800%, ordinary scrolling pans a large image and ⌘Z still undoes the last edit.
 
 ## Development coverage
+
+The [zoom feature test run](https://github.com/tidus4400/Paint4Mac/actions/runs/49927824839) passed all 127 Swift tests, 10 release checks and the packaged Finder tests on each native architecture. A temporary runner also exercised all nine graphical cases in each local guest, including wheel input and simulated pinch deltas on a scrolled canvas.
+
+| Local guest | Results |
+| --- | --- |
+| Intel emulation, macOS 11.7.11 | All nine graphical cases and the packaged Finder checks passed. |
+| Apple Silicon, macOS 27.3 | All nine graphical cases passed. |
+
+The gesture tests check zoom levels and pointer position using synthetic input. Check the speed and feel separately with a physical mouse and trackpad.
+
+### Earlier manual checks
 
 The original universal development builds were exercised on macOS 11.7.11 under Intel emulation and macOS 27.3 in an Apple Silicon guest. On Intel, a 301 × 179 BMP was edited and saved. Reading back its pixels verified the inversion and pencil strokes. On Apple Silicon a filled canvas with multiline text was saved and reloaded. Canceling a close preserved the drawing and undo history. The pixel grid displayed at 400%.
 

@@ -1,10 +1,11 @@
 """Check the release gate using in-memory GitHub Actions responses."""
 from contextlib import redirect_stdout
+from datetime import datetime, timezone
 from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from Scripts.codeql_gate import check, wait
+from Scripts.codeql_gate import check, describe, wait
 
 
 REPO = "tidus4400/Paint4Mac"
@@ -121,6 +122,18 @@ class CodeQLGateTests(unittest.TestCase):
                 jobs = analyses(run)
                 jobs[2].update(mismatch)
                 evaluate([run], jobs)
+
+    def test_progress_reports_the_running_step_and_elapsed_time(self):
+        job = analyses(workflow())[2]
+        now = datetime(2026, 12, 16, 20, 52, 33, tzinfo=timezone.utc)
+        self.assertIn("success", describe(job, now))
+        job.update(status="queued", conclusion=None)
+        self.assertIn("queued", describe(job, now))
+        job.update(status="in_progress", steps=[
+            {"name": "Checkout repository", "status": "completed"},
+            {"name": "Autobuild", "status": "in_progress", "started_at": "2026-12-16T20:38:03Z"},
+        ])
+        self.assertEqual(describe(job, now), "Analyze (swift) — Autobuild (14m 30s)")
 
     def test_wait_rechecks_pending_scan_and_accepts_success(self):
         with patch("Scripts.codeql_gate.check", side_effect=[False, True]) as poll, \

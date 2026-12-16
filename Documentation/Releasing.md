@@ -27,7 +27,9 @@ GitHub's default CodeQL setup scans pushes to main. The [release workflow](../.g
 
 The latest matching run and its [analysis jobs](https://docs.github.com/en/rest/actions/workflow-jobs) must complete successfully, including Actions, Python and Swift. The workflow waits up to an hour for a missing or pending scan. Failure, cancellation, skipped languages or an incomplete response block signing. The signed-package jobs check again before publication in case a new scan started during approval or signing.
 
-If blocked, inspect the CodeQL run for the commit in Actions. Resolve the cause and rerun the full CodeQL analysis for that commit, then retry the blocked release jobs. If the code needs a fix, publish from a newly tested commit. Keep the required language list and its tests in sync with the repository's CodeQL configuration.
+Open **Require CodeQL on the exact commit** in Actions for the scan link and elapsed time per active step. Swift's [Autobuild](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages) can run quietly for several minutes before SwiftPM prints its first line. Check the step and job status before canceling.
+
+If blocked, resolve the cause. If GitHub allows a full re-run for the same commit, wait for it to pass and retry the blocked release jobs. GitHub can reject direct retries of managed scans. In that case, a new push to main starts a fresh scan for the new commit. Only tag a commit that passed, and never move a published tag. Keep the required language list and tests in sync with the repository's CodeQL configuration.
 
 ## Review and publish
 

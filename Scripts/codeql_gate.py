@@ -1,5 +1,6 @@
 """Require GitHub's default CodeQL analysis of the release commit on main."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import subprocess
@@ -21,6 +22,20 @@ def complete_list(response, key):
     return entries
 
 
+def describe(job, now):
+    """Report the active build phase even when the Swift compiler is quiet."""
+    detail = job["conclusion"] or job["status"]
+    for step in job.get("steps", []):
+        if step["status"] == "in_progress":
+            detail = step["name"]
+            if step.get("started_at"):
+                start = datetime.fromisoformat(step["started_at"].replace("Z", "+00:00"))
+                minutes, seconds = divmod(max(0, int((now - start).total_seconds())), 60)
+                detail += f" ({minutes}m {seconds:02d}s)"
+            break
+    return f"{job['name']} — {detail}"
+
+
 def check(repo, sha, get):
     # The default CodeQL setup scans main. A tag has its own Actions run, but
     # the commit to sign must have a successful scan on the original branch.
@@ -37,14 +52,19 @@ def check(repo, sha, get):
 
     # Never use an older green result while a replacement scan is pending.
     run = max(runs, key=lambda item: item["id"])
-    if run["status"] != "completed":
-        return False
     run_id = run["id"]
     link = f"https://github.com/{repo}/actions/runs/{run_id}"
+    jobs_url = f"{base}/{run_id}/jobs?filter=latest&per_page=100"
+    if run["status"] != "completed":
+        print(f"CodeQL {run['status']} ({link})")
+        now = datetime.now(timezone.utc)
+        for job in get(jobs_url)["jobs"]:
+            print(describe(job, now))
+        return False
     if run["conclusion"] != "success":
         raise RuntimeError(f"CodeQL ended with {run['conclusion']} for {sha} ({link})")
 
-    jobs = complete_list(get(f"{base}/{run_id}/jobs?filter=latest&per_page=100"), "jobs")
+    jobs = complete_list(get(jobs_url), "jobs")
     missing = REQUIRED.difference(job["name"] for job in jobs)
     if missing:
         raise RuntimeError(f"Missing CodeQL analyses {sorted(missing)} ({link})")

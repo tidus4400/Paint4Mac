@@ -9,12 +9,12 @@ Select Xcode and run `swift test` for the noninteractive Swift tests. The releas
 | Drawing engine | Pixel bounds, all line directions and brush tips, replacement erasing, spray, flood fill against a reference implementation, shape outlines, curves, selection masks, resizing and transforms |
 | Documents | Native Open Documents events, repeated requests, save/discard/cancel, failed writes, unreadable files, selection export, undo limits and dirty state |
 | Formats | BMP depths decoded independently with ImageIO, PNG orientation and transparency, PCX rows and palettes, Windows RIFF palette files, monochrome patterns |
-| Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions, dialog validation, wallpaper layout with a fake display |
+| Editor | All 16 tools, gesture previews, modifiers, history, text, temporary pasteboards, enlarged and clipped pastes, size conversions and dialog validation |
 | Graphical session | Workspace, tool icons, editing sheets, canvas input, zoom, marquee and grid rendering, close and quit cancellation, live menu actions and validation, print preview configuration |
 | Packages | Native architecture, compatibility library, bundle metadata, license, icon and signature, real application launches via Launch Services |
 | Release controls | Incorrect versions, duplicate or missing changelog entries, invalid dates, unsupported builds and signed download integrity |
 
-No automated test changes a desktop wallpaper, submits a print job or writes to the general clipboard.
+No automated test submits a print job or writes to the general clipboard.
 
 Run `Scripts/build.sh` to build both apps. To build just one, pass `Intel` or `AppleSilicon`. Each bundle contains one native executable and the matching Swift concurrency library required on Big Sur. The architecture reported for each file must match the guest.
 

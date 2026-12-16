@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- Removed the commands for setting a drawing as centered or tiled desktop wallpaper.
+
 ## [0.1.2] - 2026-12-16
 
 ### Fixed

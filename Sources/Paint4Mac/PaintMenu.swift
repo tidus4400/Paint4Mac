@@ -74,9 +74,6 @@ enum PaintMenu {
         file.command("Save", "s", when: available) { e.save() }
         file.command("Save As…", "s", shift: true, when: available) { e.save(as: true) }
         file.addItem(.separator())
-        file.command("Set as Wallpaper (Centered)", when: { e.canSetWallpaper }) { e.setWallpaper(tiled: false) }
-        file.command("Set as Wallpaper (Tiled)", when: { e.canSetWallpaper }) { e.setWallpaper(tiled: true) }
-        file.addItem(.separator())
         file.command("Print Preview…", when: available) { e.printImage(preview: true) }
         file.command("Page Setup…", "p", shift: true, when: available) { NSPageLayout().runModal(with: .shared) }
         file.command("Print…", "p", when: available) { e.printImage() }

@@ -253,10 +253,11 @@ final class ViewTests: XCTestCase {
         }
         XCTAssertFalse(try item("Edit", "Undo").isEnabled)
         XCTAssertEqual(try item("Edit", "Undo").keyEquivalent, "z")
-        XCTAssertTrue(try item("File", "Set as Wallpaper (Tiled)").isEnabled)
+        let file = try XCTUnwrap(bar.item(withTitle: "File")?.submenu)
+        XCTAssertFalse(file.items.contains { $0.title.localizedCaseInsensitiveContains("wallpaper") })
+        XCTAssertTrue(try item("File", "Print Preview…").isEnabled)
         try invoke("Image", "Invert Colors")
         XCTAssertTrue(editor.dirty)
-        XCTAssertFalse(try item("File", "Set as Wallpaper (Tiled)").isEnabled)
         try invoke("Edit", "Undo")
         XCTAssertEqual(editor.image, initial)
         XCTAssertTrue(try item("Edit", "Redo").isEnabled)

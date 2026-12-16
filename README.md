@@ -46,7 +46,7 @@ Use `swift test` for the drawing and editor tests. [The full suite](Documentatio
 - Open BMP, PNG or PCX in the same window from Finder. Opening the current file again keeps edits. PCX imports prompt for a new BMP or PNG on Save.
 - Use ⌘S to save a BMP or PNG. BMP export supports monochrome, 16 colors, 256 colors and 24-bit color. The default is 24-bit to preserve RGB colors. PNG import flattens transparency onto white.
 - Press ⌘E for canvas size and black-and-white mode. Physical dimensions use 96 pixels per inch. The Colors menu loads the first 28 swatches of a Windows RIFF palette and saves the displayed swatches to a .pal file.
-- Press ⌘F to view the bitmap alone. Click or press Escape to return. The File menu includes print preview and wallpaper commands for the active display. Save the drawing as a BMP or PNG to enable wallpaper.
+- Press ⌘F to view the bitmap alone. Click or press Escape to return. Choose File → Print Preview to check the page before printing.
 
 ## Design and scope
 

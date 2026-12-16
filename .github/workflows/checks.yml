@@ -208,3 +208,8 @@ jobs:
             --title "Paint4Mac ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             Paint4Mac-Intel.dmg Paint4Mac-Intel.zip \
             Paint4Mac-AppleSilicon.dmg Paint4Mac-AppleSilicon.zip SHA256SUMS.txt
+
+  homebrew:
+    needs: publish
+    permissions: {}
+    uses: ./.github/workflows/homebrew.yml

@@ -9,14 +9,18 @@ RELEASE = ("github.event_name == 'push' && github.ref_type == 'tag' "
            "&& github.repository == 'tidus4400/Paint4Mac'")
 
 
+def load_workflow(path):
+    # Use the system Ruby YAML parser so clean Mac runners need no pip install.
+    return json.loads(subprocess.check_output([
+        "/usr/bin/ruby", "-ryaml", "-rjson", "-e",
+        "puts JSON.generate(YAML.load_file(ARGV[0]))", str(path),
+    ]))
+
+
 class WorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Use the system Ruby YAML parser so clean Mac runners need no pip install.
-        cls.workflow = json.loads(subprocess.check_output([
-            "/usr/bin/ruby", "-ryaml", "-rjson", "-e",
-            "puts JSON.generate(YAML.load_file(ARGV[0]))", str(WORKFLOW),
-        ]))
+        cls.workflow = load_workflow(WORKFLOW)
         cls.jobs = cls.workflow["jobs"]
 
     def test_only_release_tag_pushes_enable_scanning_and_signing(self):
@@ -56,7 +60,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("if", self.jobs[name])  # Require implicit success().
         for job in self.jobs.values():
             self.assertNotIn("continue-on-error", job)
-            for step in job["steps"]:
+            for step in job.get("steps", []):
                 self.assertNotIn("continue-on-error", step)
 
     def test_both_architectures_are_tested_before_and_after_signing(self):
@@ -68,7 +72,25 @@ class WorkflowTests(unittest.TestCase):
             ])
             self.assertIn("Scripts/test-package.sh", json.dumps(job["steps"]))
 
-    def test_only_signing_gets_credentials_and_only_publish_writes_releases(self):
+    def test_tap_notification_is_separate_and_only_follows_publication(self):
+        notify = self.jobs["homebrew"]
+        self.assertEqual(notify["needs"], "publish")
+        self.assertNotIn("if", notify)
+        self.assertNotIn("secrets", notify)
+        self.assertEqual(notify["uses"], "./.github/workflows/homebrew.yml")
+        child = load_workflow(WORKFLOW.with_name("homebrew.yml"))
+        self.assertEqual(child["permissions"], {})
+        self.assertEqual(set(child.get("on", child.get("true"))), {"workflow_call", "workflow_dispatch"})
+        job = child["jobs"]["notify"]
+        self.assertEqual(job["environment"], "homebrew-tap")
+        self.assertIn("github.ref_type == 'tag'", job["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        trigger, = job["steps"]
+        self.assertEqual(trigger["env"], {"GH_TOKEN": "${{ secrets.HOMEBREW_TAP_DISPATCH }}"})
+        self.assertIn("gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main", trigger["run"])
+        self.assertNotIn("${{", trigger["run"])
+
+    def test_only_signing_gets_signing_credentials_and_only_publish_writes_releases(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertEqual(self.jobs["sign"]["environment"], "macos-signing")
         for name, job in self.jobs.items():

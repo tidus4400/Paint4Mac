@@ -31,7 +31,21 @@ Check that both [native Mac builds](Testing.md) and all three CodeQL jobs pass o
 
 The tag workflow checks that the commit is on main and the tag matches the app and changelog. Each architecture runs the [complete suite](Testing.md) on its own Mac, builds with `Scripts/build.sh` and exercises the extracted archive through Launch Services. Successful pushes to main also keep development artifacts in Actions for 30 days.
 
-Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. Two fresh native Macs with read-only repository access verify the signed artifacts, compare the app in each DMG and ZIP, and run the external-open regression against each signed app. Publication requires both signed-package checks and all three CodeQL jobs to pass. The final job verifies checksums and the tag again before creating the release with the matching changelog entry. Only that job can write releases. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
+Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. Two fresh native Macs with read-only repository access verify the signed artifacts, compare the app in each DMG and ZIP, and run the external-open regression against each signed app. Publication requires both signed-package checks and all three CodeQL jobs to pass. The publication job verifies checksums and the tag again before creating the release with the matching changelog entry. Only that job can write releases. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
+
+## Homebrew
+
+After successful publication, [Notify Homebrew tap](../.github/workflows/homebrew.yml) requests an update on the tap's main branch. The [tap updater](https://github.com/tidus4400/homebrew-tap/actions/workflows/update.yml) independently selects the latest stable release. An hourly check also catches missed notifications. It compares both DMGs with GitHub's SHA-256 digests and `SHA256SUMS.txt`, then tests installation, signatures, architecture, audit and removal on native Apple Silicon and Intel Macs before publishing. Keep the two disk image names and the checksum file stable. Changes to cask metadata belong in the [tap template](https://github.com/tidus4400/homebrew-tap/blob/main/Scripts/paint4mac.rb.in).
+
+The `homebrew-tap` environment is restricted to version tags and `main` for retries. Keep `HOMEBREW_TAP_DISPATCH` in that environment. Use a fine-grained token for `tidus4400/homebrew-tap` with Actions read and write and the required read-only metadata permission. Renew it before its 365-day expiration. It needs no Contents write access. Never share the Apple signing environment with this job.
+
+To retry an update, choose **Run workflow** on `main` in the tap or use the following command. The updater does nothing when the version, hashes and template are already current.
+
+```sh
+gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main
+```
+
+GitHub can [pause scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days without repository activity. If disabled, re-enable the updater in the tap's Actions tab before running it.
 
 ## Verify the downloads
 

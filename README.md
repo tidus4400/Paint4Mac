@@ -24,6 +24,21 @@ Download one file. Open the DMG and drag Paint4Mac into Applications, or unzip t
 
 Starting with v0.1.1, each download supports one processor family. [Version 0.1.0](https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0) remains available as a universal app.
 
+## Install with Homebrew
+
+Install from the [Paint4Mac tap](https://github.com/tidus4400/homebrew-tap) on a Mac with Homebrew. It selects the correct disk image for your processor and checks its SHA-256 digest.
+
+```sh
+brew install --cask tidus4400/tap/paint4mac
+```
+
+The tap tracks stable releases. To upgrade an existing Homebrew installation, run
+
+```sh
+brew update
+brew upgrade --cask paint4mac
+```
+
 ## Build from source
 
 Use a Mac with Xcode and its command-line tools. No third-party dependencies are required. Run `Scripts/build.sh` to build both apps, or choose one target.

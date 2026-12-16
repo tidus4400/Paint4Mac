@@ -1,0 +1,29 @@
+name: Notify Homebrew tap
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Request verified tap update
+    if: >-
+      github.repository == 'tidus4400/Paint4Mac' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: homebrew-tap
+    steps:
+      - name: Trigger the tap's own release checks
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_DISPATCH }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::Tap dispatch isn't configured. The hourly updater can still pick up this release."
+            exit 0
+          fi
+          gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main

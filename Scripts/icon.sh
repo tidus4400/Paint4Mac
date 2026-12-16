@@ -8,4 +8,4 @@ for size in 16 32 128 256 512; do
     sips -Z "$size" .build/icon.png --out "$icons/icon_${size}x${size}.png" >/dev/null
     sips -Z "$((size*2))" .build/icon.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$icons" -o build/Paint4Mac.app/Contents/Resources/Paint4Mac.icns
+iconutil -c icns "$icons" -o .build/Paint4Mac.icns

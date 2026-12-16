@@ -4,21 +4,31 @@ A native SwiftUI bitmap editor for Intel and Apple Silicon Macs. Paint4Mac is an
 
 ## Download
 
-[Download Paint4Mac.dmg](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac.dmg) · [ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac.zip) · [All versions and checksums](https://github.com/tidus4400/Paint4Mac/releases) · [Changelog](CHANGELOG.md)
+Paint4Mac requires macOS 11 or later. Open **Apple menu → About This Mac** and choose the row that matches your Mac.
 
-Each download includes a universal app for Intel and Apple Silicon Macs running macOS 11 or later. Open the DMG and drag Paint4Mac into Applications, or unzip the ZIP and move the app there. Published builds use Apple Developer ID signing. The app has not been notarized by Apple, so macOS may block the first launch.
+| About This Mac shows | Version | Disk image | ZIP archive |
+| --- | --- | --- | --- |
+| **Chip** with an Apple name, such as Apple M1 | Apple Silicon | [Download DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.dmg) | [Download ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-AppleSilicon.zip) |
+| **Processor** with an Intel name, such as Intel Core i5 | Intel | [Download DMG](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.dmg) | [Download ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac-Intel.zip) |
 
-## Build a universal app
+Download one file. Open the DMG and drag Paint4Mac into Applications, or unzip the ZIP and move the app there. Published builds use Apple Developer ID signing. Apple has not notarized the app, so macOS may block the first launch.
 
-Use a Mac with Xcode and its command-line tools. No third-party dependencies are required.
+[SHA-256 checksums](https://github.com/tidus4400/Paint4Mac/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/tidus4400/Paint4Mac/releases) · [Changelog](CHANGELOG.md)
 
-```sh
-Scripts/build.sh
-```
+Starting with v0.1.1, each download supports one processor family. [Version 0.1.0](https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0) remains available as a universal app.
 
-The script compiles both architectures for macOS 11 or later, includes the Swift compatibility runtime for Big Sur, and checks the local signature. The result is `build/Paint4Mac.app`. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
+## Build from source
 
-To run the unit tests on a development Mac or a CI runner, use `swift test`. For isolated manual testing, copy the complete app into a guest using a read-only disk image. See [verification](Documentation/Testing.md).
+Use a Mac with Xcode and its command-line tools. No third-party dependencies are required. Run `Scripts/build.sh` to build both apps, or choose one target.
+
+| Build command | Output | Architecture |
+| --- | --- | --- |
+| `Scripts/build.sh Intel` | `build/Intel/Paint4Mac.app` | `x86_64` |
+| `Scripts/build.sh AppleSilicon` | `build/AppleSilicon/Paint4Mac.app` | `arm64` |
+
+Each app includes the matching Swift compatibility runtime for Big Sur. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
+
+To run the unit tests on a development Mac or a CI runner, use `swift test`. For [isolated manual testing](Documentation/Testing.md), transfer the app that matches the guest using a read-only disk image.
 
 ## Draw
 

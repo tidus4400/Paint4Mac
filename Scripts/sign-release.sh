@@ -29,20 +29,28 @@ security list-keychains -d user -s "$keychain"
 identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application:/ {print $2}')
 [[ "$identity" =~ ^[0-9A-Fa-f]{40}$ ]] || { echo "Expected exactly one valid Developer ID Application identity." >&2; exit 1; }
 
-app=build/Paint4Mac.app
 sign=(codesign --force --timestamp --keychain "$keychain" --sign "$identity")
-"${sign[@]}" --options runtime "$app/Contents/Frameworks/libswift_Concurrency.dylib"
-"${sign[@]}" --options runtime "$app"
-Scripts/verify-app.sh "$app" --distribution
+mkdir -p dist
+packages=()
+for target in Intel AppleSilicon; do
+    app="build/$target/Paint4Mac.app"
+    base="Paint4Mac-$target"
+    volume="$work/$target"
+    "${sign[@]}" --options runtime "$app/Contents/Frameworks/libswift_Concurrency.dylib"
+    "${sign[@]}" --options runtime "$app"
+    Scripts/verify-app.sh "$app" "$target" --distribution
 
-mkdir -p dist "$work/volume"
-ditto "$app" "$work/volume/Paint4Mac.app"
-ln -s /Applications "$work/volume/Applications"
-hdiutil create -quiet -volname Paint4Mac -srcfolder "$work/volume" -format UDZO -fs HFS+ dist/Paint4Mac.dmg
-"${sign[@]}" dist/Paint4Mac.dmg
-codesign --verify --strict dist/Paint4Mac.dmg
-hdiutil verify dist/Paint4Mac.dmg
-ditto -c -k --sequesterRsrc --keepParent "$app" dist/Paint4Mac.zip
-ditto -x -k dist/Paint4Mac.zip "$work/verify"
-Scripts/verify-app.sh "$work/verify/Paint4Mac.app" --distribution
-(cd dist && shasum -a 256 Paint4Mac.dmg Paint4Mac.zip > SHA256SUMS.txt)
+    mkdir -p "$volume"
+    ditto "$app" "$volume/Paint4Mac.app"
+    ln -s /Applications "$volume/Applications"
+    hdiutil create -quiet -volname "$base" -srcfolder "$volume" -format UDZO -fs HFS+ "dist/$base.dmg"
+    "${sign[@]}" "dist/$base.dmg"
+    codesign --verify --strict "dist/$base.dmg"
+    hdiutil verify "dist/$base.dmg"
+
+    ditto -c -k --sequesterRsrc --keepParent "$app" "dist/$base.zip"
+    ditto -x -k "dist/$base.zip" "$work/verify/$target"
+    Scripts/verify-app.sh "$work/verify/$target/Paint4Mac.app" "$target" --distribution
+    packages+=("$base.dmg" "$base.zip")
+done
+(cd dist && shasum -a 256 "${packages[@]}" > SHA256SUMS.txt)

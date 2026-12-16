@@ -1,40 +1,58 @@
 # Releasing Paint4Mac
 
-[GitHub Releases](https://github.com/tidus4400/Paint4Mac/releases) holds one DMG, ZIP and SHA-256 file per published version. Both packages contain the same universal app. The latest download links in the README follow the newest release.
+Starting with v0.1.1, each [GitHub release](https://github.com/tidus4400/Paint4Mac/releases) includes four packages and one `SHA256SUMS.txt` covering all four. Keep the filenames stable so the [README download links](../README.md#download) follow the latest release.
+
+| Target | Disk image | ZIP archive | App and Swift runtime |
+| --- | --- | --- | --- |
+| Intel | `Paint4Mac-Intel.dmg` | `Paint4Mac-Intel.zip` | `x86_64` only |
+| Apple Silicon | `Paint4Mac-AppleSilicon.dmg` | `Paint4Mac-AppleSilicon.zip` | `arm64` only |
+
+The two packages for each target contain the same app. Preserve the original universal packages and links for [v0.1.0](https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0).
 
 ## Prepare a version
 
-1. Edit `CFBundleShortVersionString` in `Resources/Info.plist` and increment the integer `CFBundleVersion`. For example, the first build of 0.1.0 uses build number 1.
-2. Keep `## Unreleased` at the top of `CHANGELOG.md`. Move the changes for this version to the next section, using a heading such as `## [0.1.0] - 2026-12-16`. Add the version link at the end of the file. The section becomes the release notes.
-3. Run `Scripts/release-notes.py v0.1.0` with the intended tag, then commit the version and changelog together. Push to main and check [the Mac build](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml).
+1. Edit `CFBundleShortVersionString` in `Resources/Info.plist` and increment the integer `CFBundleVersion`. Both apps use the same version and build number.
+2. Keep `## Unreleased` at the top of `CHANGELOG.md`. Move the changes for this version to the next section, using a heading such as `## [0.1.1] - 2026-12-16`. Add the version link at the end of the file. The section becomes the release notes.
+3. Run `Scripts/release-notes.py v0.1.1` with the intended tag, then commit the version and changelog together. Push to main and check [the Mac build](https://github.com/tidus4400/Paint4Mac/actions/workflows/checks.yml).
 4. Tag the tested commit. Substitute the next version each time. Published versions keep their original tags and assets.
 
 ```sh
-git tag -a v0.1.0 -m "Paint4Mac 0.1.0"
-git push origin refs/tags/v0.1.0
+git tag -a v0.1.1 -m "Paint4Mac 0.1.1"
+git push origin refs/tags/v0.1.1
 ```
 
 ## Review and publish
 
-The tag workflow checks that the commit is on main and the tag matches the app and changelog. It runs the tests, builds both architectures and verifies the extracted archive. A successful push to main also keeps a development build under Actions for 30 days.
+The tag workflow checks that the commit is on main and the tag matches the app and changelog. It runs the tests, builds both apps with `Scripts/build.sh` and verifies the extracted archives. Successful pushes to main also keep development artifacts in Actions for 30 days.
 
-Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. It signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. A separate job verifies the checksums and tag, then publishes the release with the matching changelog entry. A signing failure stops publication. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
+Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. A separate job verifies the checksums and tag, then publishes the release with the matching changelog entry. A signing failure stops publication. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
 
 ## Verify the downloads
 
-Download all three files from a release into a new directory and run these commands from that directory.
+Download all five files from the same release into an empty directory. From that directory, check the four hashes, the disk images and both extracted apps.
 
 ```sh
-shasum -a 256 -c SHA256SUMS.txt
-hdiutil verify Paint4Mac.dmg
-codesign --verify --strict Paint4Mac.dmg
-ditto -x -k Paint4Mac.zip extracted
-codesign --verify --deep --strict --all-architectures extracted/Paint4Mac.app
-codesign --display --verbose=4 extracted/Paint4Mac.app
-xcrun lipo -archs extracted/Paint4Mac.app/Contents/MacOS/Paint4Mac
+(
+    set -e
+    shasum -a 256 -c SHA256SUMS.txt
+    for target in Intel AppleSilicon; do
+        expected=x86_64
+        if [ "$target" = AppleSilicon ]; then expected=arm64; fi
+        hdiutil verify "Paint4Mac-$target.dmg"
+        codesign --verify --strict "Paint4Mac-$target.dmg"
+        mkdir -p "extracted/$target"
+        ditto -x -k "Paint4Mac-$target.zip" "extracted/$target"
+        app="extracted/$target/Paint4Mac.app"
+        codesign --verify --deep --strict "$app"
+        for file in "$app/Contents/MacOS/Paint4Mac" "$app/Contents/Frameworks/libswift_Concurrency.dylib"; do
+            codesign --display --verbose=4 "$file"
+            test "$(xcrun lipo -archs "$file")" = "$expected"
+        done
+    done
+)
 ```
 
-Look for a Developer ID Application authority, a timestamp, hardened runtime, and both x86_64 and arm64. Test first launch and the [editing workflow](Testing.md) in isolated guests.
+Look for a Developer ID Application authority, a timestamp and hardened runtime on both the executable and library. Test first launch and the [editing workflow](Testing.md) in the matching isolated guests.
 
 ## Signing configuration
 

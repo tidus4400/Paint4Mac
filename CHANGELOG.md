@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.1.1] - 2026-12-16
+
+### Changed
+
+- Choose a separate Intel or Apple Silicon download. Each DMG and ZIP contains an app and Swift runtime built only for that Mac’s processor. The app still supports macOS 11 and later.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
@@ -21,4 +27,5 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.1]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.1
 [0.1.0]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0

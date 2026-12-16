@@ -89,6 +89,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(trigger["env"], {"GH_TOKEN": "${{ secrets.HOMEBREW_TAP_DISPATCH }}"})
         self.assertIn("gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main", trigger["run"])
         self.assertNotIn("${{", trigger["run"])
+        self.assertIn("exit 1", trigger["run"])
+        self.assertNotIn("exit 0", trigger["run"])
 
     def test_only_signing_gets_signing_credentials_and_only_publish_writes_releases(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})

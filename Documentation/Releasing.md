@@ -35,7 +35,7 @@ Review the tag, source changes and workflow before approving **macos-signing** i
 
 ## Homebrew
 
-After successful publication, [Notify Homebrew tap](../.github/workflows/homebrew.yml) requests an update on the tap's main branch. The [tap updater](https://github.com/tidus4400/homebrew-tap/actions/workflows/update.yml) independently selects the latest stable release. An hourly check also catches missed notifications. It compares both DMGs with GitHub's SHA-256 digests and `SHA256SUMS.txt`, then tests installation, signatures, architecture, audit and removal on native Apple Silicon and Intel Macs before publishing. Keep the two disk image names and the checksum file stable. Changes to cask metadata belong in the [tap template](https://github.com/tidus4400/homebrew-tap/blob/main/Scripts/paint4mac.rb.in).
+After successful publication, [Notify Homebrew tap](../.github/workflows/homebrew.yml) requests an update on the tap's main branch. The [tap updater](https://github.com/tidus4400/homebrew-tap/actions/workflows/update.yml) independently selects the latest stable release. It compares both DMGs with GitHub's SHA-256 digests and `SHA256SUMS.txt`, then tests installation, signatures, architecture, audit and removal on native Apple Silicon and Intel Macs before publishing. Keep the two disk image names and the checksum file stable. Changes to cask metadata belong in the [tap template](https://github.com/tidus4400/homebrew-tap/blob/main/Scripts/paint4mac.rb.in).
 
 The `homebrew-tap` environment is restricted to version tags and `main` for retries. Keep `HOMEBREW_TAP_DISPATCH` in that environment. Use a fine-grained token for `tidus4400/homebrew-tap` with Actions read and write and the required read-only metadata permission. Renew it before its 365-day expiration. It needs no Contents write access. Never share the Apple signing environment with this job.
 
@@ -45,7 +45,7 @@ To retry an update, choose **Run workflow** on `main` in the tap or use the foll
 gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main
 ```
 
-GitHub can [pause scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days without repository activity. If disabled, re-enable the updater in the tap's Actions tab before running it.
+There is no scheduled check. If notification fails, the app release is already public. Restore the token and retry **Notify Homebrew tap** on `main` or use the tap command above. Check the separate tap run for the final publication result.
 
 ## Verify the downloads
 

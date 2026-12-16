@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "::warning::Tap dispatch isn't configured. The hourly updater can still pick up this release."
-            exit 0
+            echo "::error::Missing HOMEBREW_TAP_DISPATCH in the homebrew-tap environment. Configure it and rerun this job."
+            exit 1
           fi
           gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main

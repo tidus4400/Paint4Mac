@@ -1,0 +1,22 @@
+name: Mac checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: swift test
+      - name: Build and verify both architectures
+        run: Scripts/build.sh

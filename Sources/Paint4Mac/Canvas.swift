@@ -1,0 +1,121 @@
+import SwiftUI
+import PaintCore
+
+/// AppKit provides uncoalesced button identity, tracking and pixel-aligned drawing on Big Sur.
+struct PixelCanvas: NSViewRepresentable {
+    @ObservedObject var editor: Editor
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.backgroundColor = .underPageBackgroundColor
+        let paper = Paper(editor)
+        scroll.documentView = paper
+        editor.requestFocus = { [weak paper] in paper?.window?.makeFirstResponder(paper) }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let paper = scroll.documentView as? Paper else { return }
+        let size = NSSize(width: editor.image.width * editor.zoom, height: editor.image.height * editor.zoom)
+        if paper.frame.size != size {
+            paper.setFrameSize(size)
+            if let anchor = editor.zoomAnchor {
+                let viewport = scroll.contentView.bounds.size
+                let x = CGFloat(anchor.x * editor.zoom) - viewport.width / 2
+                let y = CGFloat(anchor.y * editor.zoom) - viewport.height / 2
+                paper.scroll(NSPoint(x: max(0, x), y: max(0, y)))
+                editor.zoomAnchor = nil
+            }
+        }
+        paper.needsDisplay = true
+    }
+}
+
+final class Paper: NSView {
+    let editor: Editor
+    private var tracking: NSTrackingArea?
+    init(_ editor: Editor) {
+        self.editor = editor
+        super.init(frame: NSRect(x: 0, y: 0, width: editor.image.width, height: editor.image.height))
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var isOpaque: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let c = NSGraphicsContext.current?.cgContext else { return }
+        let scale = CGFloat(editor.zoom)
+        c.saveGState()
+        c.interpolationQuality = .none
+        c.translateBy(x: 0, y: bounds.height)
+        c.scaleBy(x: 1, y: -1)
+        c.draw(editor.image.cgImage, in: bounds)
+        c.restoreGState()
+        c.setShouldAntialias(false)
+        if editor.grid && scale >= 4 {
+            c.setStrokeColor(NSColor.gray.withAlphaComponent(0.55).cgColor)
+            c.setLineWidth(1)
+            for x in stride(from: floor(dirtyRect.minX / scale) * scale, through: dirtyRect.maxX, by: scale) {
+                c.move(to: CGPoint(x: x, y: dirtyRect.minY))
+                c.addLine(to: CGPoint(x: x, y: dirtyRect.maxY))
+            }
+            for y in stride(from: floor(dirtyRect.minY / scale) * scale, through: dirtyRect.maxY, by: scale) {
+                c.move(to: CGPoint(x: dirtyRect.minX, y: y))
+                c.addLine(to: CGPoint(x: dirtyRect.maxX, y: y))
+            }
+            c.strokePath()
+        }
+        if let area = editor.marquee ?? editor.selection?.bounds {
+            let frame = area.applying(CGAffineTransform(scaleX: scale, y: scale)).insetBy(dx: 0.5, dy: 0.5)
+            c.setStrokeColor(NSColor.white.cgColor)
+            c.stroke(frame)
+            c.setStrokeColor(NSColor.black.cgColor)
+            c.setLineDash(phase: 0, lengths: [4, 4])
+            c.stroke(frame)
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() { addCursorRect(visibleRect, cursor: .crosshair) }
+    private func point(_ event: NSEvent) -> PixelPoint {
+        let p = convert(event.locationInWindow, from: nil), z = CGFloat(editor.zoom)
+        return PixelPoint(Int(floor(p.x / z)), Int(floor(p.y / z)))
+    }
+    override func mouseMoved(with event: NSEvent) { editor.hover(point(event)) }
+    override func mouseExited(with event: NSEvent) { editor.cursor = nil }
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        editor.down(point(event), right: event.buttonNumber == 1 || event.modifierFlags.contains(.control),
+                    option: event.modifierFlags.contains(.option), clicks: event.clickCount)
+    }
+    override func mouseDragged(with event: NSEvent) {
+        autoscroll(with: event)
+        let p = point(event)
+        editor.cursor = p
+        editor.drag(p, shift: event.modifierFlags.contains(.shift))
+    }
+    override func mouseUp(with event: NSEvent) { editor.up(point(event), shift: event.modifierFlags.contains(.shift)) }
+    override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
+    override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
+    override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 53: editor.cancel()
+        case 51, 117: if editor.selection != nil { editor.clear() }
+        case 36: editor.finish()
+        default: super.keyDown(with: event)
+        }
+    }
+}

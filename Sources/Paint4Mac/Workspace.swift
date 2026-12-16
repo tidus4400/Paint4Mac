@@ -1,0 +1,213 @@
+import SwiftUI
+import PaintCore
+
+struct Workspace: View {
+    @ObservedObject var editor: Editor
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Divider()
+            HStack(spacing: 0) {
+                if editor.toolboxVisible {
+                    toolbox
+                    Divider()
+                }
+                ZStack(alignment: .bottomTrailing) {
+                    PixelCanvas(editor: editor)
+                    if editor.thumbnailVisible && editor.zoom > 1 {
+                        Image(decorative: editor.image.cgImage, scale: 1)
+                            .resizable().interpolation(.none).scaledToFit()
+                            .frame(maxWidth: 180, maxHeight: 140)
+                            .padding(6).background(Color(NSColor.windowBackgroundColor))
+                            .cornerRadius(6).shadow(radius: 4).padding(18)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+            if editor.colorsVisible {
+                Divider()
+                Palette(editor: editor)
+            }
+            if editor.statusVisible {
+                Divider()
+                status
+            }
+        }
+        .background(Color(NSColor.windowBackgroundColor))
+        .frame(minWidth: 790, idealWidth: 920, minHeight: 545, idealHeight: 655)
+        .navigationTitle(editor.title)
+        .sheet(item: $editor.dialog) { dialog in EditorDialog(editor: editor, dialog: dialog) }
+    }
+
+    private var toolbox: some View {
+        VStack(spacing: 6) {
+            ForEach(0..<8, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<2, id: \.self) { col in
+                        let tool = Tool.allCases[row * 2 + col]
+                        Button { editor.choose(tool) } label: {
+                            ToolIcon(tool: tool)
+                                .frame(width: 36, height: 36)
+                                .foregroundColor(editor.tool == tool ? .white : .primary)
+                                .background(RoundedRectangle(cornerRadius: 7)
+                                    .fill(editor.tool == tool ? Color.blue : Color.primary.opacity(0.055)))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .help(tool.rawValue)
+                        .accessibility(addTraits: editor.tool == tool ? .isSelected : [])
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+    }
+
+    private func action(_ symbol: String, _ name: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                .frame(width: 26, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle()).help(name).accessibility(label: Text(name))
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 9) {
+            action("doc.badge.plus", "New") { editor.newImage() }
+            action("folder", "Open") { editor.open() }
+            action("square.and.arrow.down", "Save") { editor.save() }
+            Divider().frame(height: 20)
+            action("arrow.uturn.backward", "Undo") { editor.undo() }.disabled(editor.past.isEmpty)
+            action("arrow.uturn.forward", "Redo") { editor.redo() }.disabled(editor.future.isEmpty)
+            Divider().frame(height: 20)
+            Text(editor.tool.rawValue).font(.headline).padding(.horizontal, 4)
+            options
+            Spacer(minLength: 0)
+            action("minus.magnifyingglass", "Zoom out") { editor.changeZoom(-1) }.disabled(editor.zoom == 1)
+            Picker("Zoom", selection: $editor.zoom) {
+                ForEach(Editor.scales, id: \.self) { z in Text("\(z * 100)%").tag(z) }
+            }.labelsHidden().frame(width: 78)
+            action("plus.magnifyingglass", "Zoom in") { editor.changeZoom(1) }.disabled(editor.zoom == 8)
+        }
+        .padding(.horizontal, 14).frame(height: 47)
+    }
+
+    @ViewBuilder private var options: some View {
+        if editor.tool.hasWidth {
+            Picker("Size", selection: $editor.activeSize) {
+                ForEach([1, 2, 3, 4, 5, 6, 8, 9, 12, 16, 24, 32], id: \.self) { n in Text("\(n) px").tag(n) }
+            }
+            .frame(width: 110)
+        }
+        if editor.tool.isShape {
+            Picker("Fill", selection: $editor.fill) {
+                ForEach(FillMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.labelsHidden().frame(width: 135)
+        } else if editor.tool == .brush {
+            Picker("Tip", selection: $editor.brushTip) {
+                Text("Round").tag(BrushTip.round)
+                Text("Square").tag(BrushTip.square)
+                Text("Slash").tag(BrushTip.slash)
+                Text("Backslash").tag(BrushTip.backslash)
+            }.labelsHidden().frame(width: 110)
+        } else if editor.tool.isSelection || editor.tool == .text {
+            Toggle("Draw opaque", isOn: $editor.opaque)
+        } else if editor.tool == .zoom {
+            Toggle("Show grid", isOn: $editor.grid).disabled(editor.zoom < 4)
+        }
+    }
+
+    private var status: some View {
+        HStack(spacing: 14) {
+            Text(editor.tool.tip).lineLimit(1)
+            Spacer()
+            if let p = editor.cursor {
+                Text("\(p.x), \(p.y)").font(.system(size: 12, design: .monospaced))
+            }
+            if let r = editor.marquee ?? editor.selection?.bounds {
+                Text("Selection \(Int(r.width)) × \(Int(r.height))")
+            }
+            Divider().frame(height: 14)
+            Button { editor.dialog = .attributes } label: {
+                Text("\(editor.image.width) × \(editor.image.height) px")
+            }.buttonStyle(PlainButtonStyle()).help("Image attributes")
+        }
+        .font(.system(size: 12)).foregroundColor(.secondary)
+        .padding(.horizontal, 14).frame(height: 28)
+    }
+}
+
+private struct Palette: View {
+    @ObservedObject var editor: Editor
+
+    private func chip(_ value: UInt32) -> some View {
+        RoundedRectangle(cornerRadius: 5)
+            .fill(value.color)
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.2)))
+    }
+
+    private func picker(_ label: String, color: Binding<UInt32>) -> some View {
+        ColorPicker(label, selection: Binding(
+            get: { color.wrappedValue.color },
+            set: { color.wrappedValue = UInt32(rgb: NSColor($0)) }
+        ), supportsOpacity: false)
+        .labelsHidden().help(label)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 3) {
+                HStack(spacing: 6) {
+                    picker("Foreground", color: $editor.foreground)
+                    Button {
+                        let old = editor.foreground
+                        editor.foreground = editor.background
+                        editor.background = old
+                    } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .buttonStyle(PlainButtonStyle()).help("Swap colors")
+                    picker("Background", color: $editor.background)
+                }
+                Text("Ink   /   Paper").font(.caption).foregroundColor(.secondary)
+            }
+            .frame(width: 105)
+            Divider().frame(height: 45)
+            VStack(spacing: 4) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 4) {
+                        ForEach(0..<14, id: \.self) { col in
+                            let i = row * 14 + col
+                            chip(editor.palette[i])
+                                .frame(minWidth: 18, maxWidth: 34, minHeight: 22, maxHeight: 22)
+                                .overlay(SwatchInput { right, count in
+                                    if right { editor.background = editor.palette[i] }
+                                    else if count == 2 { editor.colorIndex = i; editor.dialog = .swatch }
+                                    else { editor.foreground = editor.palette[i] }
+                                })
+                                .help("Click for foreground, right-click for background, double-click to edit")
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Button {
+                editor.colorIndex = editor.palette.firstIndex(of: editor.foreground) ?? 0
+                editor.dialog = .swatch
+            } label: { Label("Edit Colors", systemImage: "paintpalette") }
+        }
+        .padding(.horizontal, 14).frame(height: 68)
+    }
+}
+
+/// SwiftUI on Big Sur does not distinguish the right mouse button in a tap gesture.
+private struct SwatchInput: NSViewRepresentable {
+    let pick: (Bool, Int) -> Void
+    final class HitView: NSView {
+        var pick: ((Bool, Int) -> Void)?
+        override func mouseDown(with event: NSEvent) { pick?(event.modifierFlags.contains(.control), event.clickCount) }
+        override func rightMouseDown(with event: NSEvent) { pick?(true, event.clickCount) }
+    }
+    func makeNSView(context: Context) -> HitView { HitView() }
+    func updateNSView(_ view: HitView, context: Context) { view.pick = pick }
+}

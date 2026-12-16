@@ -1,24 +1,49 @@
 import SwiftUI
+import Combine
 import PaintCore
 
 @main
+enum PaintLaunch {
+    @MainActor static func main() {
+        if #available(macOS 13, *) { PaintApp.main() }
+        else { LegacyPaintApp.main() }
+    }
+}
+
+@available(macOS 13, *)
 struct PaintApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup {
+        // A unique scene also creates the first window on a cold file open.
+        Window("Paint4Mac", id: "drawing") {
             Workspace(editor: delegate.editor)
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+                .onOpenURL { delegate.editor.openExternal($0) }
         }
         .commands { PaintCommands(editor: delegate.editor) }
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+struct LegacyPaintApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup { Workspace(editor: delegate.editor) }
+            .commands { PaintCommands(editor: delegate.editor) }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let editor = Editor()
+    // Older SwiftUI versions refresh app-level menu commands only when
+    // the containing scene observes the change.
+    var objectWillChange: ObservableObjectPublisher { editor.objectWillChange }
 
     // Big Sur's WindowGroup creates a scene per Open Documents event, even
     // with an existing handler. Route the native event to our one editor.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        if #available(macOS 13, *) { return }
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(openDocuments(_:reply:)),
             forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenDocuments))

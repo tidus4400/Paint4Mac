@@ -159,7 +159,7 @@ final class Paper: NSView {
     override func mouseExited(with event: NSEvent) { editor.cursor = nil }
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        editor.down(point(event), right: event.buttonNumber == 1 || event.modifierFlags.contains(.control),
+        editor.down(point(event), right: event.type == .rightMouseDown || event.modifierFlags.contains(.control),
                     option: event.modifierFlags.contains(.option), clicks: event.clickCount)
     }
     override func mouseDragged(with event: NSEvent) {

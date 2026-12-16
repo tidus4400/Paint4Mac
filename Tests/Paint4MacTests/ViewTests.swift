@@ -153,6 +153,10 @@ final class ViewTests: XCTestCase {
         }
         editor.down(PixelPoint(3, 2), right: false, option: false, clicks: 1)
         XCTAssertTrue(editor.dirty)
+        editor.bitmapVisible = true
+        try press(53)
+        XCTAssertFalse(editor.bitmapVisible)
+        XCTAssertTrue(editor.dirty)
         try press(53) // Escape cancels a stroke in progress.
         XCTAssertEqual(editor.image, blank)
         XCTAssertTrue(editor.past.isEmpty)
@@ -216,6 +220,10 @@ final class ViewTests: XCTestCase {
         paper.refresh()
         XCTAssertTrue(window.delegate === guardDelegate)
 
+        editor.dialog = .text
+        XCTAssertEqual(guardDelegate.windowShouldClose?(window), false)
+        XCTAssertEqual(original.calls, 0)
+        editor.dialog = nil
         editor.click(5, 6)
         let edited = editor.image
         var choices: [String] = []

@@ -15,6 +15,11 @@ xcuserdata/
 *.qcow2
 *.img
 *.p12
+*.pfx
+*.p8
+*.keychain-db
+*.provisionprofile
+Paint4Mac-development.zip
 *.mobileprovision
 .env
 .guest-password

@@ -2,6 +2,12 @@
 
 A native SwiftUI bitmap editor for Intel and Apple Silicon Macs. Paint4Mac is an independent, white-room implementation inspired by the behavior of Paint in Windows 95. This first version covers the main drawing tools and bitmap workflow. It does not yet match every feature or pixel.
 
+## Download
+
+[Download Paint4Mac.dmg](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac.dmg) · [ZIP](https://github.com/tidus4400/Paint4Mac/releases/latest/download/Paint4Mac.zip) · [All versions and checksums](https://github.com/tidus4400/Paint4Mac/releases) · [Changelog](CHANGELOG.md)
+
+Each download includes a universal app for Intel and Apple Silicon Macs running macOS 11 or later. Open the DMG and drag Paint4Mac into Applications, or unzip the ZIP and move the app there. Published builds use Apple Developer ID signing. The app has not been notarized by Apple, so macOS may block the first launch.
+
 ## Build a universal app
 
 Use a Mac with Xcode and its command-line tools. No third-party dependencies are required.
@@ -10,7 +16,7 @@ Use a Mac with Xcode and its command-line tools. No third-party dependencies are
 Scripts/build.sh
 ```
 
-The script compiles both architectures for macOS 11 or later, includes the Swift compatibility runtime for Big Sur, and checks the local signature. The result is `build/Paint4Mac.app`. This development build is ad hoc signed and has not been notarized.
+The script compiles both architectures for macOS 11 or later, includes the Swift compatibility runtime for Big Sur, and checks the local signature. The result is `build/Paint4Mac.app`. Local builds and development artifacts use ad hoc signatures. The [release workflow](Documentation/Releasing.md) signs published downloads separately.
 
 To run the unit tests on a development Mac or a CI runner, use `swift test`. For isolated manual testing, copy the complete app into a guest using a read-only disk image. See [verification](Documentation/Testing.md).
 

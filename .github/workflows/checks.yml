@@ -1,22 +1,117 @@
-name: Mac checks
+name: Mac builds and releases
 
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  build:
     runs-on: macos-15
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check version and changelog
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            Scripts/release-notes.py "$GITHUB_REF_NAME"
+          else
+            Scripts/release-notes.py
+          fi
+
       - name: Run unit tests
         run: swift test
-      - name: Build and verify both architectures
-        run: Scripts/build.sh
+
+      - name: Build, archive and verify the universal app
+        run: |
+          Scripts/build.sh
+          ditto -c -k --sequesterRsrc --keepParent build/Paint4Mac.app Paint4Mac-development.zip
+          ditto -x -k Paint4Mac-development.zip "$RUNNER_TEMP/preview"
+          Scripts/verify-app.sh "$RUNNER_TEMP/preview/Paint4Mac.app"
+
+      - name: Keep the development build
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Paint4Mac-development-${{ github.sha }}
+          path: Paint4Mac-development.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  sign:
+    name: Sign release with Developer ID
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'tidus4400/Paint4Mac'
+    needs: build
+    environment: macos-signing
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Paint4Mac-development-${{ github.sha }}
+      - name: Verify the tested app before signing
+        run: |
+          ditto -x -k Paint4Mac-development.zip build
+          Scripts/verify-app.sh build/Paint4Mac.app
+
+      - name: Sign the app and disk image in a temporary keychain
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+        run: Scripts/sign-release.sh
+
+      - name: Prepare release notes from the changelog
+        run: |
+          cat >dist/notes.md <<'END'
+          **Download Paint4Mac.dmg** and drag the app into Applications, or extract Paint4Mac.zip. Both include the same universal app for Intel and Apple Silicon Macs running macOS 11 or later.
+
+          Signed with Apple Developer ID. This build has not been notarized by Apple, so macOS may block the first launch.
+
+          END
+          Scripts/release-notes.py "$GITHUB_REF_NAME" >>dist/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ github.sha }}
+          path: |
+            dist/Paint4Mac.dmg
+            dist/Paint4Mac.zip
+            dist/SHA256SUMS.txt
+            dist/notes.md
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-${{ github.sha }}
+      - name: Publish versioned downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          [[ "$current" == "$GITHUB_SHA" ]] || { echo "Tag changed during signing." >&2; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Paint4Mac ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            Paint4Mac.dmg Paint4Mac.zip SHA256SUMS.txt

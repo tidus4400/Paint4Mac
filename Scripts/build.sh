@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 dest="$PWD/build/Paint4Mac.app"
 mkdir -p "$dest/Contents/MacOS" "$dest/Contents/Resources" "$dest/Contents/Frameworks"
 cp Resources/Info.plist "$dest/Contents/Info.plist"
+cp LICENSE "$dest/Contents/Resources/LICENSE.txt"
 Scripts/icon.sh
 for arch in arm64 x86_64; do
     out="$PWD/.build/universal/$arch"

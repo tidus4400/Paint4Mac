@@ -62,21 +62,49 @@ jobs:
           compression-level: 0
 
   codeql:
-    name: Require CodeQL on the exact commit
-    if: github.event_name == 'push' && github.repository == 'tidus4400/Paint4Mac' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
-    runs-on: ubuntu-latest
-    timeout-minutes: 65
+    name: CodeQL (${{ matrix.language }})
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'tidus4400/Paint4Mac'
     permissions:
       actions: read
       contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            runner: ubuntu-latest
+            mode: none
+          - language: python
+            runner: ubuntu-latest
+            mode: none
+          - language: swift
+            runner: macos-15
+            mode: manual
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Wait for GitHub's default CodeQL workflow on main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 Scripts/codeql_gate.py
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.mode }}
+      - name: Build Swift for CodeQL
+        if: matrix.language == 'swift'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The compiler can be silent for several minutes under tracing.
+          (while sleep 60; do echo "Swift build still running after $SECONDS seconds"; done) &
+          heartbeat=$!
+          trap 'kill "$heartbeat" 2>/dev/null || true' EXIT
+          swift build --arch arm64
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+          wait-for-processing: true
 
   sign:
     name: Sign release with Developer ID
@@ -138,9 +166,6 @@ jobs:
   verify-release:
     name: Test signed ${{ matrix.target }} downloads
     needs: sign
-    permissions:
-      actions: read
-      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -161,10 +186,6 @@ jobs:
           path: dist
       - name: Verify the signed ZIP and DMG and run Finder regression tests
         run: Scripts/test-package.sh "${{ matrix.target }}" dist --distribution
-      - name: Recheck CodeQL after signing and package tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 Scripts/codeql_gate.py --timeout 0
 
   publish:
     needs: [verify-release, codeql]

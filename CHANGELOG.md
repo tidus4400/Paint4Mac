@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## [0.1.3] - 2026-12-16
+
 ### Changed
 
-- Releases now wait for CodeQL to pass on the exact commit before signing and check it again before publication.
+- CodeQL runs only on release tags. Signing and publication require both native Mac builds and successful scans of Swift, Python and GitHub Actions on the tagged commit.
 
 ### Removed
 
@@ -51,6 +53,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.3]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.3
 [0.1.2]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.2
 [0.1.1]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.1
 [0.1.0]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.0

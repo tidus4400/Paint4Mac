@@ -21,21 +21,17 @@ git tag -a v0.1.1 -m "Paint4Mac 0.1.1"
 git push origin refs/tags/v0.1.1
 ```
 
-## Wait for CodeQL
+## CodeQL on release tags
 
-GitHub's default CodeQL setup scans pushes to main. The [release workflow](../.github/workflows/checks.yml) checks the scan on both main pushes and release tags. [The gate](../Scripts/codeql_gate.py) matches the full commit SHA, repository, branch and GitHub-managed workflow path using the [workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs). A newer commit on main cannot satisfy a tag's check.
+Pushing a tag matching `v*.*.*` starts the [release workflow](../.github/workflows/checks.yml). Its advanced CodeQL matrix runs three jobs for GitHub Actions, Python and Swift. The Swift job runs `swift build --arch arm64` under CodeQL and reports progress in the job log.
 
-The latest matching run and its [analysis jobs](https://docs.github.com/en/rest/actions/workflow-jobs) must complete successfully, including Actions, Python and Swift. The workflow waits up to an hour for a missing or pending scan. Failure, cancellation, skipped languages or an incomplete response block signing. The signed-package jobs check again before publication in case a new scan started during approval or signing.
-
-Open **Require CodeQL on the exact commit** in Actions for the scan link and elapsed time per active step. Swift's [Autobuild](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages) can run quietly for several minutes before SwiftPM prints its first line. Check the step and job status before canceling.
-
-If blocked, resolve the cause. If GitHub allows a full re-run for the same commit, wait for it to pass and retry the blocked release jobs. GitHub can reject direct retries of managed scans. In that case, a new push to main starts a fresh scan for the new commit. Only tag a commit that passed, and never move a published tag. Keep the required language list and tests in sync with the repository's CodeQL configuration.
+Check that both [native Mac builds](Testing.md) and all three CodeQL jobs pass on the exact tagged commit before approving signing. The workflow uses the results from that tag run directly. Default CodeQL scanning is disabled. Branch pushes, including pushes to `main`, and pull requests run the regular tests only.
 
 ## Review and publish
 
 The tag workflow checks that the commit is on main and the tag matches the app and changelog. Each architecture runs the [complete suite](Testing.md) on its own Mac, builds with `Scripts/build.sh` and exercises the extracted archive through Launch Services. Successful pushes to main also keep development artifacts in Actions for 30 days.
 
-Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. Two fresh native Macs with read-only repository access verify the signed artifacts, compare the app in each DMG and ZIP, and run the external-open regression against each signed app. Publication requires both jobs to pass. The final job verifies checksums and the tag again before creating the release with the matching changelog entry. Only that job can write releases. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
+Review the tag, source changes and workflow before approving **macos-signing** in the Actions run. Only the signing job uses that environment. For each architecture it signs the embedded Swift runtime, app and disk image with Developer ID and a secure timestamp. The signing keychain is temporary. Two fresh native Macs with read-only repository access verify the signed artifacts, compare the app in each DMG and ZIP, and run the external-open regression against each signed app. Publication requires both signed-package checks and all three CodeQL jobs to pass. The final job verifies checksums and the tag again before creating the release with the matching changelog entry. Only that job can write releases. Inspect a failed run and retry it after fixing the cause. Never move a published tag.
 
 ## Verify the downloads
 

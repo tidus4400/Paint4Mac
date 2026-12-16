@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Paint4Mac now passes the Homebrew update token to the tap notification workflow after publication. Manual retries use the same path.
+
 ## [0.1.4] - 2026-12-17
 
 ### Added

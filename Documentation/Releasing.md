@@ -36,17 +36,19 @@ Review the tag, source changes and workflow before approving **macos-signing** i
 
 ## Homebrew
 
-After successful publication, [Notify Homebrew tap](../.github/workflows/homebrew.yml) requests an update on the tap's main branch. The [tap updater](https://github.com/tidus4400/homebrew-tap/actions/workflows/update.yml) independently selects the latest stable release. It compares both DMGs with GitHub's SHA-256 digests and `SHA256SUMS.txt`, then tests installation, signatures, architecture, audit and removal on native Apple Silicon and Intel Macs before publishing. Keep the two disk image names and the checksum file stable. Changes to cask metadata belong in the [tap template](https://github.com/tidus4400/homebrew-tap/blob/main/Scripts/paint4mac.rb.in).
+After successful publication, the [release job](../.github/workflows/checks.yml) calls [the tap notification workflow](../.github/workflows/dispatch-tap.yml) to request an update on the tap’s main branch. The [tap updater](https://github.com/tidus4400/homebrew-tap/actions/workflows/update.yml) independently selects the latest stable release. It compares both DMGs with GitHub's SHA-256 digests and `SHA256SUMS.txt`, then tests installation, signatures, architecture, audit and removal on native Apple Silicon and Intel Macs before publishing. Keep the two disk image names and the checksum file stable. Changes to cask metadata belong in the [tap template](https://github.com/tidus4400/homebrew-tap/blob/main/Scripts/paint4mac.rb.in).
 
 The `homebrew-tap` environment is restricted to version tags and `main` for retries. Keep `HOMEBREW_TAP_DISPATCH` in that environment. Use a fine-grained token for `tidus4400/homebrew-tap` with Actions read and write and the required read-only metadata permission. Renew it before its 365-day expiration. It needs no Contents write access. Never share the Apple signing environment with this job.
 
-To retry an update, choose **Run workflow** on `main` in the tap or use the following command. The updater does nothing when the version, hashes and template are already current.
+Both the release job and [manual retry](../.github/workflows/homebrew.yml) must [pass the environment secret by name](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows). Keep the token required in the reusable workflow and check for an empty value before dispatch. The protected environment holds the only copy needed by Actions.
+
+To retry from Paint4Mac, run **Notify Homebrew tap** on `main` or use the following command. The updater does nothing when the version, hashes and template are already current.
 
 ```sh
-gh workflow run update.yml --repo tidus4400/homebrew-tap --ref main
+gh workflow run homebrew.yml --repo tidus4400/Paint4Mac --ref main
 ```
 
-There is no scheduled check. If notification fails, the app release is already public. Restore the token and retry **Notify Homebrew tap** on `main` or use the tap command above. Check the separate tap run for the final publication result.
+There is no scheduled check. If notification fails, the app release is already public. Check the secret mapping and environment, fix the cause and retry from Paint4Mac. Follow the run URL in the job log to confirm both tap installation tests and publication. Check the [live cask](https://github.com/tidus4400/homebrew-tap/blob/main/Casks/paint4mac.rb) against the release version and both DMG hashes.
 
 ## Verify the downloads
 

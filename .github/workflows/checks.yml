@@ -212,4 +212,6 @@ jobs:
   homebrew:
     needs: publish
     permissions: {}
-    uses: ./.github/workflows/homebrew.yml
+    uses: ./.github/workflows/dispatch-tap.yml
+    secrets:
+      HOMEBREW_TAP_DISPATCH: ${{ secrets.HOMEBREW_TAP_DISPATCH }}

@@ -72,15 +72,30 @@ class WorkflowTests(unittest.TestCase):
             ])
             self.assertIn("Scripts/test-package.sh", json.dumps(job["steps"]))
 
-    def test_tap_notification_is_separate_and_only_follows_publication(self):
+    def test_tap_notification_passes_only_the_named_secret_after_publication(self):
         notify = self.jobs["homebrew"]
-        self.assertEqual(notify["needs"], "publish")
-        self.assertNotIn("if", notify)
-        self.assertNotIn("secrets", notify)
-        self.assertEqual(notify["uses"], "./.github/workflows/homebrew.yml")
-        child = load_workflow(WORKFLOW.with_name("homebrew.yml"))
+        self.assertEqual(notify, {
+            "needs": "publish",
+            "permissions": {},
+            "uses": "./.github/workflows/dispatch-tap.yml",
+            "secrets": {"HOMEBREW_TAP_DISPATCH": "${{ secrets.HOMEBREW_TAP_DISPATCH }}"},
+        })
+
+    def test_manual_retry_uses_the_same_dispatch_and_secret_mapping(self):
+        retry = load_workflow(WORKFLOW.with_name("homebrew.yml"))
+        self.assertEqual(set(retry.get("on", retry.get("true"))), {"workflow_dispatch"})
+        self.assertEqual(retry["permissions"], {})
+        self.assertEqual(retry["jobs"]["notify"], {
+            key: value for key, value in self.jobs["homebrew"].items() if key != "needs"
+        })
+
+    def test_dispatch_requires_the_protected_environment_token(self):
+        child = load_workflow(WORKFLOW.with_name("dispatch-tap.yml"))
         self.assertEqual(child["permissions"], {})
-        self.assertEqual(set(child.get("on", child.get("true"))), {"workflow_call", "workflow_dispatch"})
+        events = child.get("on", child.get("true"))
+        self.assertEqual(events, {"workflow_call": {
+            "secrets": {"HOMEBREW_TAP_DISPATCH": {"required": True}},
+        }})
         job = child["jobs"]["notify"]
         self.assertEqual(job["environment"], "homebrew-tap")
         self.assertIn("github.ref_type == 'tag'", job["if"])
@@ -98,6 +113,9 @@ class WorkflowTests(unittest.TestCase):
         for name, job in self.jobs.items():
             if name != "sign":
                 self.assertNotIn("environment", job)
+                self.assertNotIn("secrets.BUILD_CERTIFICATE_BASE64", json.dumps(job))
+                self.assertNotIn("secrets.P12_PASSWORD", json.dumps(job))
+            if name not in ("sign", "homebrew"):
                 self.assertNotIn("secrets.", json.dumps(job))
             self.assertEqual(job.get("permissions", {}).get("contents") == "write",
                              name == "publish")

@@ -72,7 +72,7 @@ We sign release builds with Apple Developer ID. Apple has not yet notarized the 
 
 **Opening a transparent PNG?** Paint4Mac places the image on a white background. Use **Save As…** with a new filename to preserve the original transparency.
 
-Press **⌘=** to zoom in, **⌘−** to zoom out and **⌘0** for actual size. The [new zoom gestures](Documentation/UserGuide.md#development-builds) for **⌘ + mouse wheel** and **trackpad pinch** are available in development builds only.
+To [zoom around the pointer](Documentation/UserGuide.md#mouse-and-trackpad), hold **⌘** and roll the mouse wheel up or down. On a trackpad, spread two fingers to zoom in or pinch to zoom out. Press **⌘=** to zoom in, **⌘−** to zoom out and **⌘0** for actual size.
 
 [All 16 tools](Documentation/UserGuide.md#drawing-tools) · [Keyboard shortcuts](Documentation/UserGuide.md#keyboard-shortcuts) · [File formats and printing](Documentation/UserGuide.md#files-and-printing)
 

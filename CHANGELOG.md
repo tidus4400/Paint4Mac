@@ -2,10 +2,12 @@
 
 ## Unreleased
 
+## [0.1.4] - 2026-12-17
+
 ### Added
 
 - Zoom around the pointer with ⌘ and the mouse wheel or a two-finger pinch on the trackpad. Both gestures work with any drawing tool.
-- The new user guide covers all 16 tools, keyboard shortcuts, image formats and common editing tasks.
+- The new [user guide](https://github.com/tidus4400/Paint4Mac/blob/v0.1.4/Documentation/UserGuide.md) covers all 16 tools, keyboard shortcuts, image formats and common editing tasks.
 - Install Paint4Mac with `brew install --cask tidus4400/tap/paint4mac` and upgrade through Homebrew. The tap selects the correct download for Intel or Apple Silicon.
 
 ## [0.1.3] - 2026-12-16
@@ -59,6 +61,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.4]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.4
 [0.1.3]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.3
 [0.1.2]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.2
 [0.1.1]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.1

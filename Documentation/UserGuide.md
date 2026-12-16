@@ -86,9 +86,9 @@ Choose **100%, 200%, 400%, 600% or 800%** in the top bar, use the Magnifier or p
 - At 400% or higher, choose **View → Show Grid** (⌘G) to see pixel boundaries. The grid stays out of saved files.
 - Choose **View → View Bitmap** (⌘F) to hide the editor controls. Click or press Escape to return.
 
-### Development builds
+### Mouse and trackpad
 
-These gestures are available in builds that include the [zoom change](https://github.com/tidus4400/Paint4Mac/commit/b61a84f31954e313fe171ea65cd68cdc94bb9911). In v0.1.3, use the toolbar, Magnifier or keyboard shortcuts above. Point at the part of the canvas you want to inspect. You can keep your current drawing tool selected.
+Point at the part of the canvas you want to inspect. These gestures work with any tool in Paint4Mac 0.1.4 and later.
 
 | Input | Zoom in | Zoom out |
 | --- | --- | --- |

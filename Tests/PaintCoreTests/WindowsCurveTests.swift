@@ -29,6 +29,17 @@ final class WindowsCurveTests: XCTestCase {
             """)
     }
 
+    func testStationaryStartThenTwoClicksInWindowsPaint() {
+        // Releasing at the origin leaves both endpoints there. The second
+        // click is the first control, and the third completes a closed loop.
+        check(.init(10, 30), .init(10, 30), .init(70, 30), .init(40, 2),
+            preview: "30:10-55",
+            finished: """
+            18:30-42 19:28-29,43 20:25-27,44 21:23-24,45 22:21-22,45 23:19-20,44
+            24:17-18,43 25:16,41-42 26:15,39-40 27:13-14,37-38 28:12,32-36 29:11,24-31 30:10-23
+            """)
+    }
+
     func testArch() {
         check(.init(10, 30), .init(70, 30), .init(10, 2), .init(70, 2),
             preview: """

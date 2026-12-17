@@ -19,7 +19,7 @@ Click a tool to see its options in the top bar. Use **View** to show a hidden to
 | Fill | Click inside a closed outline to fill the connected area of matching color. If the color escapes, undo and check for a gap. |
 | Pick color | Click to use a pixel’s color as the foreground, or right-click to use it as the background. Paint4Mac returns to your previous tool. |
 | Line | Drag between the endpoints. Hold Shift to constrain the direction. |
-| Curve | Drag the straight starting line. Click or drag once for each of the two bends. Escape or switching tools before the second bend discards the preview. |
+| Curve | Click once at each endpoint or drag a straight line. Click or drag once for each of the two bends. Escape or switching tools before the second bend discards the preview. |
 | Rectangle | Drag between opposite corners. Hold Shift for a square. |
 | Rounded rectangle | Drag to draw a box with rounded corners. Hold Shift for equal sides. |
 | Ellipse | Drag to set the bounding box. Hold Shift for a circle. |
@@ -28,6 +28,8 @@ Click a tool to see its options in the top bar. Use **View** to show a hidden to
 | Select | Drag a rectangle around an area. |
 | Free selection | Trace around the part of the image you want to keep. Release to close the outline. |
 | Magnifier | Click a point to switch between 100% and the last enlargement, initially 400%. Either button works. Use the Magnifier buttons for 1×, 2×, 6× or 8×. Each action restores your previous tool. |
+
+**Click endpoints** is on by default for Curve. The first click marks the start. The second draws a line through both clicked pixels. The status bar shows which step comes next. To draw a loop, drag away and back to the start before releasing. For the original Windows 95 gesture, turn off **Click endpoints** before starting. A single click then starts a loop, so drag to set distinct endpoints.
 
 For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with Paper, the background color. Right-drag swaps the two colors. For rectangles and ellipses, the larger x and y coordinates sit just outside the shape.
 

@@ -216,6 +216,108 @@ final class EditorGestureTests: XCTestCase {
         XCTAssertEqual(e.image, blank)
     }
 
+    func testCurveTwoClicksSetBothEndpointsBeforeEitherBend() {
+        let e = canvas(.curve)
+        let paper = Bitmap(width: 80, height: 64)
+        e.reset(paper)
+        e.click(10, 30)
+        e.hover(.init(50, 20))
+        XCTAssertEqual(e.image[10, 30], red)
+        XCTAssertEqual(e.image.pixels.filter { $0 == red }.count, 1)
+        e.click(70, 30)
+        let columns = (0..<paper.width).filter { e.image[$0, 30] == red }
+        XCTAssertEqual(columns, Array(10...70))
+        XCTAssertEqual(e.image.pixels.filter { $0 == red }.count, 61)
+        XCTAssertTrue(e.past.isEmpty)
+
+        e.click(40, 2)
+        XCTAssertEqual(e.image[40, 9], red)
+        XCTAssertEqual(e.image[40, 30], white)
+        XCTAssertEqual(e.image[10, 30], red)
+        XCTAssertEqual(e.image[70, 30], red)
+        XCTAssertTrue(e.past.isEmpty)
+
+        e.click(55, 60)
+        XCTAssertEqual(e.image[60, 39], red)
+        XCTAssertEqual(e.image[40, 9], white)
+        XCTAssertEqual(e.image[10, 30], red)
+        XCTAssertEqual(e.image[70, 30], red)
+        XCTAssertEqual(e.past.count, 1)
+        let finished = e.image
+        e.undo()
+        XCTAssertEqual(e.image, paper)
+        e.redo()
+        XCTAssertEqual(e.image, finished)
+    }
+
+    func testCurveEndpointUsesReleaseAndReplacesThePreviousPreview() {
+        let e = canvas(.curve)
+        e.click(2, 6)
+        e.down(.init(13, 1), right: false, option: false, clicks: 1)
+        XCTAssertEqual(e.image[13, 1], red)
+        e.drag(.init(3, 10), shift: false)
+        XCTAssertEqual(e.image[13, 1], white)
+        e.up(.init(11, 6), shift: false)
+        XCTAssertEqual(e.image[3, 10], white)
+        for x in 2...11 { XCTAssertEqual(e.image[x, 6], red) }
+        XCTAssertEqual(e.image.pixels.filter { $0 == red }.count, 10)
+        e.choose(.pencil)
+        XCTAssertEqual(e.image, blank)
+        XCTAssertFalse(e.canUndo)
+
+        // A release at a new pixel is a drag even if no motion event arrived.
+        e.choose(.curve)
+        e.down(.init(2, 6), right: false, option: false, clicks: 1)
+        e.up(.init(11, 6), shift: false)
+        XCTAssertEqual(e.image.pixels.filter { $0 == red }.count, 9)
+        e.click(4, 0)
+        e.click(10, 11)
+        XCTAssertEqual(e.past, [blank])
+    }
+
+    func testCurveClickedEndpointsInEitherDirectionAndAtTheCanvasEdges() {
+        let e = canvas(.curve)
+        for width in 1...5 {
+            e.stroke = width
+            for (a, b) in [(PixelPoint(15, 11), PixelPoint(0, 0)),
+                           (PixelPoint(0, 0), PixelPoint(15, 11)),
+                           (PixelPoint(4, 11), PixelPoint(4, 0)),
+                           (PixelPoint(1, 0), PixelPoint(0, 0))] {
+                e.click(a.x, a.y, right: true)
+                e.click(b.x, b.y, right: true)
+                var line = blank
+                line.line(a, b, color: blue, size: width, tip: .square)
+                XCTAssertEqual(e.image, line)
+                e.cancel()
+                XCTAssertEqual(e.image, blank)
+                XCTAssertFalse(e.canUndo)
+            }
+        }
+    }
+
+    func testCurveCancelWhileWaitingForEndpointPreservesHistory() {
+        let e = canvas(.pencil)
+        e.click(3, 5)
+        let previous = e.image
+        e.undo()
+        e.choose(.curve)
+        for cancel in [e.cancel, e.undo, { e.choose(.brush) }] {
+            e.click(1, 6)
+            cancel()
+            XCTAssertEqual(e.image, blank)
+            XCTAssertEqual(e.future, [previous])
+            XCTAssertFalse(e.canUndo)
+            e.choose(.curve)
+        }
+        e.click(4, 8)
+        e.click(9, 8)
+        XCTAssertEqual(e.image.pixels.filter { $0 == red }.count, 6)
+        XCTAssertEqual(e.image[1, 6], white)
+        e.cancel()
+        e.redo()
+        XCTAssertEqual(e.image, previous)
+    }
+
     func testCurveCommitsAfterTwoBendsAndUndoCancelsAnUnfinishedCurve() {
         let e = canvas(.curve)
         e.stroke(from: .init(1, 6), to: .init(13, 6))

@@ -139,6 +139,10 @@ final class ViewTests: XCTestCase {
                 paper.mouseDragged(with: try event(.leftMouseDragged, u, v))
                 paper.mouseUp(with: try event(.leftMouseUp, u, v))
             }
+            func click(_ x: Int, _ y: Int) throws {
+                paper.mouseDown(with: try event(.leftMouseDown, x, y))
+                paper.mouseUp(with: try event(.leftMouseUp, x, y))
+            }
             try drag(10, 30, 70, 30)
             XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 60)
             try drag(40, 30, 40, 2)
@@ -148,6 +152,36 @@ final class ViewTests: XCTestCase {
             XCTAssertEqual(editor.image[60, 39], editor.foreground)
             XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 62)
             XCTAssertEqual(editor.past, [blank])
+            editor.undo()
+            XCTAssertEqual(editor.image, blank)
+
+            // A pair of clicks sends two press/release pairs and no drag events.
+            try click(10, 30)
+            XCTAssertTrue(editor.drawingCurve)
+            paper.mouseMoved(with: try event(.mouseMoved, 60, 10))
+            try click(70, 30)
+            XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 61)
+            for x in 10...70 { XCTAssertEqual(editor.image[x, 30], editor.foreground) }
+            try click(40, 2)
+            XCTAssertEqual(editor.image[40, 9], editor.foreground)
+            XCTAssertTrue(editor.past.isEmpty)
+            try click(55, 60)
+            XCTAssertEqual(editor.image[60, 39], editor.foreground)
+            XCTAssertEqual(editor.image[70, 30], editor.foreground)
+            XCTAssertEqual(editor.past, [blank])
+            XCTAssertFalse(editor.drawingCurve)
+            editor.undo()
+            XCTAssertEqual(editor.image, blank)
+
+            editor.clickCurveEndpoints = false
+            try click(10, 30)
+            try click(70, 30)
+            XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 46)
+            XCTAssertEqual(editor.image[55, 30], editor.foreground)
+            XCTAssertEqual(editor.image[56, 30], editor.background)
+            try click(40, 2)
+            XCTAssertFalse(editor.drawingCurve)
+            XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 71)
             editor.undo()
             XCTAssertEqual(editor.image, blank)
         }

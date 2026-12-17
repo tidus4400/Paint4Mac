@@ -52,7 +52,7 @@ Start with a white color drawing at 1×. Coordinates are zero-based from the can
 | Airbrush | Tap, then hold still at each setting on fresh paper. | Dots accumulate. The observed radii are 4, 8 and 12 pixels, with 4 initially selected. A tap left at most 10 distinct dots. |
 | Text | Drag (10,10) to (115,56), type two lines of “hi”, switch tools and undo. | An editable box opens on the canvas with Arial 8 pt on this guest. The status shows 106 × 47. The two lines cover 46 black pixels. One undo removes both. |
 | Line | Draw and reverse (10,10) to (30,20). Repeat with each of the five widths. | The thin result matches Pencil. Both caps contribute to wide strokes. A stationary width-3 mark is a five-pixel cross. |
-| Curve | Drag (10,30) to (70,30). Bend at (40,2), then (55,60). Repeat with clicks and with drags ending at the two points. | The straight preview covers x = 10–69. The first bend reaches row 9 at x = 37–43. The final curve covers 62 pixels and reaches row 39 at x = 58–61. See the additional checks below. |
+| Curve | Hold the button from (10,30) to (70,30) and release. Bend at (40,2), then (55,60). Repeat with the same initial drag, using drags instead of clicks for the bends. | The straight preview covers x = 10–69. The first bend reaches row 9 at x = 37–43. The final curve covers 62 pixels and reaches row 39 at x = 58–61. |
 | Rectangle | Drag (5,5) to (24,16). Reverse the drag on a fresh canvas. | The outline occupies x = 5–23 and y = 5–15. A single column is possible. A click and a 1 × 1 drag leave blank paper. |
 | Polygon | Drag (5,5) to (25,5). Click (15,15), then return to (5,5). | 20, 30 and 40 visible pixels respectively. Hover adds no edges. Clicks alone did not start the first edge. Double-clicking the last point or switching tools also closed the triangle. A return to (7,7) closed it, while (8,5) and (5,8) did not. |
 | Ellipse | Drag (5,5) to (24,16). Repeat with the other direction and widths. | The one-pixel ellipse starts with x = 11–17 on row 5. A single column leaves the canvas blank. Wide, odd-height outlines can differ by a few pixels between opposite quadrants. |
@@ -62,7 +62,13 @@ The Magnifier options are 1×, 2×, 6× and 8×. Choosing a scale immediately ch
 
 With black ink and red paper, **Outline & fill** gives a black outline and a red interior. **Solid** gives a red shape. The secondary button reverses these colors. This was checked on all four closed shapes.
 
-For Curve, widths 2–5 produce square-ended initial lines. From (10,20) to (40,20) those lines cover 64, 99, 136 and 175 pixels respectively. The two bends were measured at (20,4) and (32,36). Switching to Pencil after the first bend or pressing Escape leaves the drawing blank. For the one-pixel loop check, start and end at (5,5) and bend at (30,5) and (20,40).
+### Curve clicks and drags
+
+At 1× with the thinnest pen, click and release at (10,30), then move the pointer without pressing. The canvas stays blank. Click and release at (70,30). Only x = 10–55 on row 30 turns black, a total of 46 pixels. Moving the pointer leaves the mark unchanged. A third click at (40,2) completes a 71-pixel loop on rows 18–30. A fourth click at (55,60) starts a separate curve. Escape cancels that new curve and one undo removes the loop.
+
+The two separate clicks place the start of a loop and its first bend. To set distinct endpoints, drag with the button held as in the table above. For another loop, start and end at (5,5) and bend at (30,5) and (20,40).
+
+Widths 2–5 produce square-ended initial lines. From (10,20) to (40,20) those lines cover 64, 99, 136 and 175 pixels respectively. The two bends were measured at (20,4) and (32,36). Switching to Pencil after the first bend or pressing Escape leaves the drawing blank.
 
 ### Initial swatches
 
@@ -82,5 +88,7 @@ A click at (10,10) and a drag to (19,13) both started a 25 × 14 editable area. 
 At 1×, press and release without moving or pausing. Use 12 fresh spots, 40 pixels apart, for each size. The smallest disk gave 8–10 distinct ink pixels per tap, the middle disk 9–10 and the largest disk 10 on all 12 taps. The largest squared distances from the center were 16, 64 and 144. Two one-second holds per setting yielded 45–49, 115–127 and 146–154 distinct pixels respectively. The guest timer and random overlaps affect these counts.
 
 ### Mac adaptations and limits
+
+Paint4Mac defaults to **Click endpoints** for Curve. Two separate clicks at (10,30) and (70,30) cover x = 10–70 inclusive and leave both bends available. The clicked endpoints stay painted. Dragging uses the Windows pen, including its omission of the last pixel at width one. Dragging away and back to the start creates a loop in either mode. Turn off **Click endpoints** to reproduce the stationary Windows click sequence above.
 
 Paint4Mac edits text on the canvas and keeps the Mac text sheet on Option-click. The 8 pt starting size maps to 11 px at 96 pixels per inch. Font rendering uses installed Mac fonts, with Helvetica as a fallback if Arial is unavailable. The Airbrush models each tap as ten draws with replacement and repeats about 18 times per second while held. Those are inferences from the measurements. The Mac app retains extra drawing sizes, trackpad gestures, keyboard zoom, Option-drag duplication and its own interface. These observations cover specific gestures. They do not establish matching glyph pixels, a shared random spray sequence or every possible drawing.

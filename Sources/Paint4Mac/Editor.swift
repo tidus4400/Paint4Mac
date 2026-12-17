@@ -77,6 +77,7 @@ final class Editor: ObservableObject {
     @Published var fill: FillMode = .outline
     @Published var brushTip: BrushTip = .round
     @Published var stroke = 1
+    @Published var clickCurveEndpoints = true
     @Published var brush = 4
     @Published var eraser = 8
     @Published var radius = 4
@@ -139,6 +140,27 @@ final class Editor: ObservableObject {
     private var paper: UInt32 = 0
     private var secondary = false
     private var points: [PixelPoint] = []
+    private struct CurveDraft {
+        enum Input { case pressed, dragged, clicked }
+        let start: PixelPoint
+        var input: Input = .pressed
+        var end: PixelPoint?
+        var firstBend: PixelPoint?
+    }
+    @Published private var curve: CurveDraft?
+    var drawingCurve: Bool { curve != nil }
+    var toolTip: String {
+        guard tool == .curve else { return tool.tip }
+        guard let curve else {
+            return clickCurveEndpoints ? "Click both endpoints or drag a line, then bend it twice." : tool.tip
+        }
+        if curve.end == nil && curve.input == .clicked { return "Click the other endpoint. Esc cancels." }
+        if curve.end != nil {
+            return curve.firstBend == nil ? "Click or drag the first bend. Esc cancels."
+                                          : "Click or drag the second bend to finish. Esc cancels."
+        }
+        return "Release at the other endpoint. Esc cancels."
+    }
     private var movingFrom: PixelPoint?
     private var timer: Timer?
     private var previousTool: Tool = .pencil
@@ -232,6 +254,7 @@ final class Editor: ObservableObject {
         if let before { record(before) }
         before = nil
         points = []
+        if curve != nil { curve = nil }
         marquee = nil
         movingFrom = nil
     }
@@ -396,6 +419,12 @@ final class Editor: ObservableObject {
             }
             before = image
             drag(p, shift: false)
+        case .curve:
+            if curve == nil {
+                before = image
+                curve = CurveDraft(start: p)
+            }
+            drag(p, shift: false)
         case .polygon:
             if before == nil {
                 before = image
@@ -495,17 +524,29 @@ final class Editor: ObservableObject {
             image.line(last, p, color: background, size: eraser, tip: .square, replacing: secondary ? foreground : nil)
         case .spray:
             image.spray(at: p, color: ink, radius: radius)
-        case .line, .curve, .rectangle, .rounded, .ellipse:
+        case .curve:
+            guard let draft = curve else { return }
+            var result = base
+            if let end = draft.end {
+                result.curve(draft.start, end, control: draft.firstBend ?? p,
+                             control2: draft.firstBend == nil ? nil : p, color: ink, size: stroke)
+                // The Windows pen omits the last thin pixel. Explicitly
+                // clicked endpoints stay painted through both bends.
+                if draft.input == .clicked { result[end.x, end.y] = ink }
+            } else {
+                if draft.input == .pressed && p != draft.start { curve?.input = .dragged }
+                let anchor = draft.input == .pressed && p == draft.start && clickCurveEndpoints
+                result.line(draft.start, p, color: ink, size: stroke, tip: .square,
+                            includeEnd: anchor || draft.input == .clicked)
+            }
+            image = result
+        case .line, .rectangle, .rounded, .ellipse:
             var result = base
             switch tool {
             case .rectangle, .rounded:
                 result.rectangle(from: start, to: p, color: outline, size: stroke, fill: interior,
                                  radius: tool == .rounded ? 8 : 0)
             case .ellipse: result.ellipse(from: start, to: p, color: outline, size: stroke, fill: interior)
-            case .curve where points.count >= 2:
-                result.curve(points[0], points[1], control: points.count == 2 ? p : points[2],
-                             control2: points.count == 2 ? nil : p, color: ink, size: stroke)
-            case .curve: result.line(start, p, color: ink, size: stroke, tip: .square, includeEnd: false)
             default: result.line(start, p, color: ink, size: stroke)
             }
             image = result
@@ -530,9 +571,15 @@ final class Editor: ObservableObject {
             }
             return
         }
-        if tool == .curve {
-            if points.isEmpty { points = [start, last]; return }
-            if points.count == 2 { points.append(last); return }
+        if tool == .curve, let draft = curve {
+            // Only a stationary first click waits for another endpoint.
+            // A drag back to its origin deliberately starts a closed loop.
+            if draft.end == nil && draft.input == .pressed && clickCurveEndpoints {
+                curve?.input = .clicked
+                return
+            }
+            if draft.end == nil { curve?.end = last; return }
+            if draft.firstBend == nil { curve?.firstBend = last; return }
         }
         if tool == .text, let box = marquee {
             textOrigin = PixelPoint(Int(box.minX), Int(box.minY))

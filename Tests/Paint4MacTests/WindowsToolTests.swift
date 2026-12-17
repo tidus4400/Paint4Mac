@@ -57,6 +57,40 @@ final class WindowsToolTests: XCTestCase {
         XCTAssertEqual(e.image, finished)
     }
 
+    func testWindowsCurveStationaryPressAndReturnDragStartTheSameLoop() {
+        for returnDrag in [false, true] {
+            let e = editor(.curve)
+            e.clickCurveEndpoints = returnDrag
+            e.down(.init(10, 30), right: false, option: false, clicks: 1)
+            if returnDrag { e.drag(.init(70, 30), shift: false) }
+            e.up(.init(10, 30), shift: false)
+            e.hover(.init(40, 30))
+            XCTAssertEqual(e.image, blank)
+            e.click(70, 30)
+            e.hover(.init(40, 2))
+            var preview = blank
+            for x in 10...55 { preview[x, 30] = black }
+            XCTAssertEqual(e.image, preview)
+            XCTAssertTrue(e.past.isEmpty)
+            e.click(40, 2)
+            let loop = e.image
+            XCTAssertEqual(loop.pixels.filter { $0 == black }.count, 71)
+            XCTAssertEqual(e.past, [blank])
+            if !returnDrag {
+                e.click(55, 60)
+                XCTAssertEqual(e.image, loop)
+                e.click(85, 60)
+                var second = loop
+                for x in 55...78 { second[x, 60] = black }
+                XCTAssertEqual(e.image, second)
+                e.cancel()
+                XCTAssertEqual(e.image, loop)
+            }
+            e.undo()
+            XCTAssertEqual(e.image, blank)
+        }
+    }
+
     func testWideCurveHasSquareEndsAndSwitchingToolsDropsUnfinishedBend() {
         for (width, count) in [(2, 64), (3, 99), (4, 136), (5, 175)] {
             let e = editor(.curve)

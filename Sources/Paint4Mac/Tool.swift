@@ -21,7 +21,7 @@ enum Tool: String, CaseIterable {
         case .spray: return "Hold to spray at the pointer."
         case .text: return "Click or drag a text box. Option-click for the text sheet."
         case .polygon: return "Drag the first edge, then click each corner. Return to the start or double-click to close."
-        case .curve: return "Draw a line, then drag twice to bend it. Esc cancels."
+        case .curve: return "Drag between endpoints or click once to start a loop. Bend twice."
         case .line, .rectangle, .ellipse, .rounded: return "Hold Shift to constrain. Right-drag swaps colors."
         case .brush, .pencil: return "Drag to draw. Right-drag uses the background."
         }

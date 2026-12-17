@@ -10,11 +10,9 @@ final class EditorFileTests: XCTestCase {
     private func editor() -> Editor {
         let e = Editor()
         e.files.recordRecent = { _ in }
-        e.files.warn = { XCTFail($0) }
         e.files.confirmChanges = { _ in XCTFail("Unexpected discard prompt"); return .cancel }
-        e.files.chooseSource = { _ in XCTFail("Unexpected open panel"); return nil }
+        e.files.chooseLabeledSource = { _ in XCTFail("Unexpected open panel"); return nil }
         e.files.chooseDestination = { _, _ in XCTFail("Unexpected save panel"); return nil }
-        e.files.confirmPasteSize = { XCTFail("Unexpected resize prompt"); return .cancel }
         e.files.confirmPalette = { XCTFail("Unexpected palette prompt"); return false }
         return e
     }
@@ -183,12 +181,10 @@ final class EditorFileTests: XCTestCase {
         board.setString("plain text", forType: .string)
         let e = editor()
         e.reset(corners)
-        var warnings: [String] = []
-        e.files.warn = { warnings.append($0) }
         e.copy(cut: true, to: board)
         XCTAssertEqual(board.string(forType: .string), "plain text")
         e.paste(from: board)
-        XCTAssertEqual(warnings.count, 1)
+        XCTAssertEqual(e.warning?.message, "Copy a bitmap before pasting.")
         XCTAssertEqual(e.image, corners)
         XCTAssertTrue(e.past.isEmpty)
     }

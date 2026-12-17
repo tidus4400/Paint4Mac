@@ -1,8 +1,24 @@
-import AppKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Windows RIFF PAL, simple RGB form. Skip unrelated word-aligned RIFF chunks.
-enum PaletteFile {
+struct PaletteFile: FileDocument {
+    static let contentType = UTType(filenameExtension: "pal") ?? .data
+    static var readableContentTypes: [UTType] { [contentType] }
+    let colors: [UInt32]
+
+    init(colors: [UInt32]) { self.colors = colors }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents, data.count <= 1024 * 1024,
+              let colors = Self.decode(data) else { throw CocoaError(.fileReadCorruptFile) }
+        self.colors = colors
+    }
+
+    var wrapper: FileWrapper { FileWrapper(regularFileWithContents: Self.encode(colors)) }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { wrapper }
+
     static func decode(_ data: Data) -> [UInt32]? {
         let bytes = [UInt8](data)
         func word(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 }
@@ -53,17 +69,8 @@ enum PaletteFile {
 }
 
 extension Editor {
-    func loadPalette(from location: URL? = nil) {
+    func loadPalette(from url: URL) {
         guard !monochrome else { return }
-        let url: URL
-        if let location { url = location }
-        else {
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [UTType(filenameExtension: "pal") ?? .data]
-            panel.message = "Load up to 28 colors from a Windows palette."
-            guard panel.runModal() == .OK, let file = panel.url else { return }
-            url = file
-        }
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
@@ -74,19 +81,5 @@ extension Editor {
             }
             for (index, color) in colors.prefix(palette.count).enumerated() { palette[index] = color }
         } catch { warn(error.localizedDescription) }
-    }
-
-    func savePalette(to location: URL? = nil) {
-        let url: URL
-        if let location { url = location }
-        else {
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [UTType(filenameExtension: "pal") ?? .data]
-            panel.nameFieldStringValue = "Colors.pal"
-            guard panel.runModal() == .OK, let file = panel.url else { return }
-            url = file
-        }
-        do { try PaletteFile.encode(swatches).write(to: url, options: .atomic) }
-        catch { warn(error.localizedDescription) }
     }
 }

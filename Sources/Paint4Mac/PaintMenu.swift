@@ -64,11 +64,11 @@ enum PaintMenu {
         app.addItem(.separator())
         app.addItem(withTitle: "Quit Paint4Mac", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        let available = { e.dialog == nil }
+        let available = { e.canPresent }
         let selected = { available() && e.selection != nil }
         let file = bar.submenu("File")
         file.command("New", "n", when: available) { e.newImage() }
-        file.command("Open…", "o", when: available) { e.open() }
+        file.command("Open…", "o", when: available) { e.requestImport(.open) }
         file.addItem(.separator())
         file.command("Close", "w", when: available) { NSApp.mainWindow?.performClose(nil) }
         file.command("Save", "s", when: available) { e.save() }
@@ -102,7 +102,7 @@ enum PaintMenu {
         }
         edit.addItem(.separator())
         edit.command("Copy To…", when: selected) { e.save(as: true, selectionOnly: true) }
-        edit.command("Paste From…", when: available) { e.open(paste: true) }
+        edit.command("Paste From…", when: available) { e.requestImport(.paste) }
 
         let view = bar.submenu("View")
         func toggle(_ menu: NSMenu, _ name: String, _ path: ReferenceWritableKeyPath<Editor, Bool>,
@@ -147,8 +147,8 @@ enum PaintMenu {
             e.colorIndex = e.palette.firstIndex(of: e.foreground) ?? 0
             e.dialog = .swatch
         }
-        colors.command("Load Colors…", when: editable) { e.loadPalette() }
-        colors.command("Save Colors…", when: available) { e.savePalette() }
+        colors.command("Load Colors…", when: editable) { e.requestImport(.palette) }
+        colors.command("Save Colors…", when: available) { e.isExportingPalette = true }
 
         let window = bar.submenu("Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")

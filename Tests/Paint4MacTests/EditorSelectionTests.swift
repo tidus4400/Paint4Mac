@@ -145,8 +145,12 @@ final class EditorSelectionTests: XCTestCase {
         let original = e.image
         e.background = blue
         let strip = Bitmap(width: 14, height: 1, color: red)
-        e.files.confirmPasteSize = { .enlarge }
         e.insert(strip)
+        XCTAssertEqual(e.image, original)
+        XCTAssertFalse(e.canPresent)
+        XCTAssertFalse(e.mayDiscard())
+        e.resolvePaste(.enlarge)
+        XCTAssertTrue(e.canPresent)
         XCTAssertEqual(e.image.width, 14)
         XCTAssertEqual(e.image.height, 8)
         XCTAssertEqual(e.selection?.bounds, CGRect(x: 0, y: 0, width: 14, height: 1))
@@ -163,8 +167,8 @@ final class EditorSelectionTests: XCTestCase {
     func testKeepSizeClipsOversizedPasteToExistingCanvas() {
         let e = sample()
         let original = e.image
-        e.files.confirmPasteSize = { .keepSize }
         e.insert(Bitmap(width: 1, height: 15, color: red))
+        e.resolvePaste(.keepSize)
         XCTAssertEqual(e.image.width, 12)
         XCTAssertEqual(e.image.height, 8)
         XCTAssertEqual(e.image[0, 7], red)
@@ -184,8 +188,11 @@ final class EditorSelectionTests: XCTestCase {
         e.drag(.init(0, 6), shift: false)
         e.up(.init(0, 0), shift: false)
         let prior = try XCTUnwrap(e.selection)
-        e.files.confirmPasteSize = { .cancel }
         e.insert(Bitmap(width: 20, height: 5, color: blue))
+        XCTAssertFalse(e.canPresent)
+        e.resolvePaste(.cancel)
+        XCTAssertTrue(e.canPresent)
+        e.resolvePaste(.enlarge) // A late second action must have no effect.
         XCTAssertEqual(e.image, original)
         XCTAssertEqual(e.tool, .lasso)
         XCTAssertEqual(e.selection?.origin, prior.origin)
@@ -201,11 +208,9 @@ final class EditorSelectionTests: XCTestCase {
         let original = Bitmap(width: 32768, height: 1, color: green)
         e.reset(original)
         e.choose(.brush)
-        e.files.confirmPasteSize = { .enlarge }
-        var warnings: [String] = []
-        e.files.warn = { warnings.append($0) }
         e.insert(Bitmap(width: 1, height: 1025, color: blue))
-        XCTAssertEqual(warnings.count, 1)
+        e.resolvePaste(.enlarge)
+        XCTAssertEqual(e.warning?.message, "The combined image is too large.")
         XCTAssertEqual(e.tool, .brush)
         XCTAssertNil(e.selection)
         XCTAssertTrue(e.image == original)

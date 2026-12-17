@@ -63,10 +63,10 @@ extension Bitmap {
 }
 
 extension Editor {
-    func warn(_ message: String) { files.warn(message) }
+    func warn(_ message: String) { warning = EditorWarning(message: message) }
 
     func mayDiscard() -> Bool {
-        guard dialog == nil else { return false }
+        guard canPresent else { return false }
         guard dirty else { return true }
         switch files.confirmChanges(url?.lastPathComponent ?? "Untitled") {
         case .save: return save()
@@ -77,7 +77,7 @@ extension Editor {
 
     @discardableResult
     func openExternal(_ file: URL) -> Bool {
-        guard file.isFileURL, dialog == nil else { return false }
+        guard file.isFileURL, canPresent else { return false }
         defer { requestFocus?() }
         // Finder can send the same URL again. Keep edits, selection, and undo.
         if url?.standardizedFileURL != file.standardizedFileURL {
@@ -92,8 +92,8 @@ extension Editor {
     }
 
     @discardableResult
-    func open(_ location: URL? = nil, paste: Bool = false) -> Bool {
-        guard dialog == nil, let file = location ?? files.chooseSource(paste) else { return false }
+    func open(_ file: URL, paste: Bool = false) -> Bool {
+        guard canPresent else { return false }
         guard let bitmap = Bitmap(file: file) else {
             warn("This file is unreadable or larger than 32 megapixels.")
             return false
@@ -114,6 +114,7 @@ extension Editor {
 
     @discardableResult
     func save(as saveAs: Bool = false, selectionOnly: Bool = false) -> Bool {
+        guard canPresent else { return false }
         var bitmap = image
         if selectionOnly {
             guard let selection else { return false }
@@ -182,10 +183,11 @@ extension Editor {
 
     func addText(_ string: String, family: String, size: Int, bold: Bool, italic: Bool) {
         let old = image
-        var font = NSFont(name: family, size: CGFloat(size)) ?? NSFont.systemFont(ofSize: CGFloat(size))
+        var font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: CGFloat(size))
+            ?? NSFont(name: family, size: CGFloat(size)) ?? NSFont.systemFont(ofSize: CGFloat(size))
         if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
         if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-        let label = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: textInk.nativeColor])
+        let label = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: NSColor(textInk.color)])
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         let available = CGSize(width: image.width - textOrigin.x, height: 32768)
         let size = label.boundingRect(with: available, options: options).size
@@ -195,7 +197,7 @@ extension Editor {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
             if self.opaque {
-                context.setFillColor(self.textPaper.nativeColor.cgColor)
+                context.setFillColor(NSColor(self.textPaper.color).cgColor)
                 context.fill(rect)
             }
             label.draw(with: rect, options: options)

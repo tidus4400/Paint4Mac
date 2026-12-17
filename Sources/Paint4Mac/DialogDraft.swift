@@ -139,8 +139,7 @@ struct DialogDraft {
         switch validate(in: editor) {
         case .unavailable: return
         case .text(let size):
-            let font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: CGFloat(size))
-            editor.addText(text, family: font?.fontName ?? family, size: size, bold: bold, italic: italic)
+            editor.addText(text, family: family, size: size, bold: bold, italic: italic)
         case .attributes(let width, let height):
             editor.setAttributes(width: width, height: height, monochrome: monochrome)
         case .transform(let plan):
@@ -151,7 +150,7 @@ struct DialogDraft {
             guard let result = scaled.skewed(horizontal: plan.dx, vertical: plan.dy, color: paper) else { return }
             editor.transform { _ in result }
         case .swatch(let index):
-            let rgb = UInt32(rgb: NSColor(swatch))
+            let rgb = UInt32(rgb: swatch)
             editor.palette[index] = rgb
             editor.foreground = rgb
         }

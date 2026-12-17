@@ -20,7 +20,6 @@ final class CompatibilityTests: XCTestCase {
         try Bitmap(width: 5, height: 4).bmpData().write(to: b)
         var recent = [URL]()
         editor.files.recordRecent = { recent.append($0) }
-        editor.files.warn = { XCTFail($0) }
         delegate.openDocuments([])
         delegate.openDocuments([a, a])
         XCTAssertEqual(editor.image, first)
@@ -49,7 +48,6 @@ final class CompatibilityTests: XCTestCase {
         try pcx.write(to: source)
         let e = Editor()
         e.files.recordRecent = { _ in }
-        e.files.warn = { XCTFail($0) }
         XCTAssertTrue(e.openExternal(source))
         XCTAssertEqual(e.image.pixels, [0xff030e10, 0xff082a2b])
         e.click(0, 0)
@@ -125,13 +123,11 @@ final class CompatibilityTests: XCTestCase {
         XCTAssertEqual(e.palette, colors + original.dropFirst(2))
         XCTAssertFalse(e.dirty)
         XCTAssertFalse(e.canUndo)
-        e.savePalette(to: file)
+        try PaletteFile(colors: e.swatches).wrapper.write(to: file, options: .atomic, originalContentsURL: nil)
         XCTAssertEqual(PaletteFile.decode(try Data(contentsOf: file)), e.palette)
         try Data([0, 1, 2]).write(to: file)
-        var warnings = 0
-        e.files.warn = { _ in warnings += 1 }
         e.loadPalette(from: file)
-        XCTAssertEqual(warnings, 1)
+        XCTAssertNotNil(e.warning)
         XCTAssertEqual(e.palette, colors + original.dropFirst(2))
     }
 

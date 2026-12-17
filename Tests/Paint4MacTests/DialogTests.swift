@@ -4,6 +4,12 @@ import XCTest
 @testable import Paint4Mac
 
 final class DialogTests: XCTestCase {
+    func testSwiftUISwatchColorsRoundTripInSRGB() {
+        let editor = Editor()
+        let samples = editor.swatches + (0...255).map { 0xff000000 | UInt32($0) * 0x010101 }
+        for value in samples { XCTAssertEqual(UInt32(rgb: value.color), value) }
+    }
+
     private let white: UInt32 = 0xFFFFFFFF
     private let black: UInt32 = 0xFF000000
     private let red: UInt32 = 0xFFFF0000
@@ -264,7 +270,7 @@ final class DialogTests: XCTestCase {
         e.colorIndex = 5
         var expected = e.palette
         var draft = DialogDraft(editor: e, dialog: .swatch)
-        XCTAssertEqual(UInt32(rgb: NSColor(draft.swatch)), expected[5])
+        XCTAssertEqual(UInt32(rgb: draft.swatch), expected[5])
         draft.swatch = green.color
         XCTAssertEqual(e.palette, expected)
         draft.apply(to: e)
@@ -293,7 +299,7 @@ final class DialogTests: XCTestCase {
         for index in [-1, e.palette.count] {
             e.colorIndex = index
             var draft = DialogDraft(editor: e, dialog: .swatch)
-            XCTAssertEqual(UInt32(rgb: NSColor(draft.swatch)), red)
+            XCTAssertEqual(UInt32(rgb: draft.swatch), red)
             draft.swatch = green.color
             assertRejected(draft, by: e)
         }

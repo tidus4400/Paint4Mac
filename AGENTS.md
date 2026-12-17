@@ -15,6 +15,7 @@ These instructions apply throughout the repository. Start with [README.md](READM
 - [Sources/Paint4Mac](Sources/Paint4Mac) contains the app. SwiftUI owns `Workspace`, the toolbox, palette and editing sheets. Keep validation and draft changes in `DialogDraft.swift`. AppKit handles window ownership, live menu validation and precise canvas input in `PaintApp.swift`, `PaintMenu.swift` and `Canvas.swift`.
 - In `Editor.swift`, a completed gesture produces one undo step. Keep three levels of history. Restore monochrome mode before assigning pixels because `image.didSet` applies that mode. Render moving selections from their underlay to avoid leaving trails.
 - Keep one window and one editor. Route Finder requests through `openExternal` in `Files.swift`. Reopening the current file must preserve edits and history. Cancel must stop a batch. Protect unfinished drafts during open, close and quit. Preserve the document URL and save point when exporting a selection.
+- Keep SwiftUI file panels attached to the workspace in `FilePanels.swift`. Check `canPresent` before replacing a document or starting another panel. SwiftUI resets the importer binding before completion and on cancellation. Keep the labeled panel fallback on macOS 11–13, and retain synchronous save decisions for close, quit and batches of Finder requests.
 
 ## Build and test
 

@@ -1,20 +1,35 @@
-import AppKit
+import SwiftUI
 import UniformTypeIdentifiers
 import PaintCore
 
-/// The macOS interactions around document operations. Tests can supply choices
-/// without opening modal panels or changing the user's list of recent files.
+/// Keep the choice local to one save panel until the user accepts it.
+final class BMPDepthSelection: ObservableObject {
+    @Published var depth: BMPDepth
+
+    init(_ depth: BMPDepth) { self.depth = depth }
+}
+
+struct BMPDepthPicker: View {
+    @ObservedObject var selection: BMPDepthSelection
+
+    var body: some View {
+        Picker("BMP color depth", selection: $selection.depth) {
+            Text("BMP • Monochrome").tag(BMPDepth.monochrome)
+            Text("BMP • 16 colors").tag(BMPDepth.sixteen)
+            Text("BMP • 256 colors").tag(BMPDepth.indexed)
+            Text("BMP • 24-bit color").tag(BMPDepth.trueColor)
+        }
+        .labelsHidden()
+        .frame(width: 265, height: 28)
+    }
+}
+
+/// Closing, quitting and batch opens need a synchronous Save / Discard / Cancel
+/// result, including any follow-up Save As and palette conversion prompts.
 struct FileActions {
     enum Decision { case save, discard, cancel }
-    enum PasteSize { case enlarge, keepSize, cancel }
 
     var recordRecent: (URL) -> Void = { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
-
-    var warn: (String) -> Void = { message in
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.runModal()
-    }
 
     var confirmChanges: (String) -> Decision = { name in
         let alert = NSAlert()
@@ -30,24 +45,12 @@ struct FileActions {
         }
     }
 
-    var confirmPasteSize: () -> PasteSize = {
-        let alert = NSAlert()
-        alert.messageText = "Enlarge the canvas to fit the image?"
-        alert.informativeText = "Keeping the current size clips pixels outside the canvas."
-        alert.addButton(withTitle: "Enlarge")
-        alert.addButton(withTitle: "Keep Size")
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return .enlarge
-        case .alertSecondButtonReturn: return .keepSize
-        default: return .cancel
-        }
-    }
-
-    var chooseSource: (_ paste: Bool) -> URL? = { paste in
+    // SwiftUI added custom file dialog labels and messages in macOS 14.
+    var chooseLabeledSource: (ImportKind) -> URL? = { kind in
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.bmp, .png] + [UTType(filenameExtension: "pcx")].compactMap { $0 }
-        panel.prompt = paste ? "Insert" : "Open"
+        panel.allowedContentTypes = kind.types
+        panel.prompt = kind.prompt
+        if let message = kind.message { panel.message = message }
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -56,14 +59,14 @@ struct FileActions {
         panel.allowedContentTypes = [.bmp, .png]
         panel.nameFieldStringValue = name
         panel.isExtensionHidden = false
-        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 265, height: 28))
-        picker.addItems(withTitles: ["BMP • Monochrome", "BMP • 16 colors", "BMP • 256 colors", "BMP • 24-bit color"])
-        picker.selectItem(at: BMPDepth.allCases.firstIndex(of: depth) ?? 3)
+        let selection = BMPDepthSelection(depth)
+        let picker = NSHostingView(rootView: BMPDepthPicker(selection: selection))
+        picker.setFrameSize(picker.fittingSize)
         panel.accessoryView = picker
         panel.message = "Use .bmp with the color depth below, or .png for lossless PNG."
         guard panel.runModal() == .OK else { return nil }
         guard let url = panel.url else { return nil }
-        return (url, BMPDepth.allCases[picker.indexOfSelectedItem])
+        return (url, selection.depth)
     }
 
     var confirmPalette: () -> Bool = {

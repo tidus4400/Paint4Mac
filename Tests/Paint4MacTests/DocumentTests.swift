@@ -10,7 +10,6 @@ final class DocumentTests: XCTestCase {
     private let original = Bitmap(width: 3, height: 7, color: 0xff286084)
     private let next = Bitmap(width: 7, height: 3, color: 0xffe6c03d)
     private var recent = [URL]()
-    private var warnings = [String]()
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -19,8 +18,7 @@ final class DocumentTests: XCTestCase {
         try next.bmpData().write(to: second)
         editor = Editor()
         editor.files.recordRecent = { [unowned self] in self.recent.append($0) }
-        editor.files.warn = { [unowned self] in self.warnings.append($0) }
-        editor.files.chooseSource = { _ in XCTFail("Unexpected file picker"); return nil }
+        editor.files.chooseLabeledSource = { _ in XCTFail("Unexpected file picker"); return nil }
         editor.files.chooseDestination = { _, _ in XCTFail("Unexpected save panel"); return nil }
         editor.files.confirmChanges = { _ in XCTFail("Unexpected save prompt"); return .cancel }
         editor.files.confirmPalette = { XCTFail("Unexpected palette prompt"); return false }
@@ -88,7 +86,7 @@ final class DocumentTests: XCTestCase {
         editor.openExternal(try XCTUnwrap(URL(string: "https://example.invalid/icon.png")))
         XCTAssertEqual(editor.image, original)
         XCTAssertEqual(recent, [first])
-        XCTAssertTrue(warnings.isEmpty)
+        XCTAssertNil(editor.warning)
     }
 
     func testCancelAndDiscardOnDifferentFile() {
@@ -132,13 +130,14 @@ final class DocumentTests: XCTestCase {
         editor.openExternal(second)
         XCTAssertTrue(editor.dirty)
         XCTAssertNil(editor.url)
-        XCTAssertTrue(warnings.isEmpty)
+        XCTAssertNil(editor.warning)
         let missing = directory.appendingPathComponent("missing/Untitled.bmp")
         editor.files.chooseDestination = { _, depth in (missing, depth) }
         editor.openExternal(second)
         XCTAssertTrue(editor.dirty)
         XCTAssertNil(editor.url)
-        XCTAssertEqual(warnings.count, 1)
+        XCTAssertNotNil(editor.warning)
+        editor.warning = nil
         XCTAssertTrue(recent.isEmpty)
         editor.undo()
         XCTAssertEqual(editor.image, original)
@@ -150,9 +149,12 @@ final class DocumentTests: XCTestCase {
         let edited = editor.image
         let bad = directory.appendingPathComponent("bad.bmp")
         editor.openExternal(bad)
+        XCTAssertNotNil(editor.warning)
+        XCTAssertFalse(editor.openExternal(second))
+        editor.warning = nil
         try Data([0x42, 0x4d, 0, 0]).write(to: bad)
         editor.openExternal(bad)
-        XCTAssertEqual(warnings.count, 2)
+        XCTAssertNotNil(editor.warning)
         XCTAssertEqual(editor.image, edited)
         XCTAssertEqual(editor.url, first)
         XCTAssertEqual(editor.past, [original])
@@ -162,8 +164,12 @@ final class DocumentTests: XCTestCase {
     func testCancelFilePickerAndNewKeepHistoryUntilDiscardConfirmed() {
         editor.openExternal(first)
         edit()
-        editor.files.chooseSource = { paste in XCTAssertFalse(paste); return nil }
-        editor.open()
+        editor.requestImport(.open)
+        XCTAssertTrue(editor.isImporting)
+        XCTAssertEqual(editor.importKind, .open)
+        XCTAssertFalse(editor.openExternal(second))
+        XCTAssertFalse(editor.mayDiscard())
+        editor.isImporting = false // SwiftUI dismisses a canceled panel without calling completion.
         editor.files.confirmChanges = { _ in .cancel }
         editor.newImage()
         XCTAssertTrue(editor.dirty)
@@ -174,6 +180,68 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(editor.image, Bitmap(width: original.width, height: original.height))
         XCTAssertFalse(editor.dirty)
         XCTAssertTrue(editor.past.isEmpty)
+    }
+
+    func testImportRoutesOpenInsertAndPaletteWithoutChangingThePasteDestination() throws {
+        let palette = directory.appendingPathComponent("Colors.pal")
+        try PaletteFile.encode([0xff12abcd]).write(to: palette)
+        func select(_ kind: ImportKind, _ url: URL) {
+            editor.files.chooseLabeledSource = { source in
+                XCTAssertEqual(source, kind)
+                return url
+            }
+            editor.requestImport(kind)
+            if editor.isImporting {
+                XCTAssertEqual(editor.importKind, kind)
+                editor.requestImport(.open)
+                XCTAssertEqual(editor.importKind, kind)
+                editor.isImporting = false
+                editor.receive(.success(url), for: kind)
+            }
+        }
+        select(.open, first)
+        XCTAssertEqual(editor.url, first)
+        XCTAssertEqual(editor.image, original)
+        select(.palette, palette)
+        XCTAssertEqual(editor.palette.first, 0xff12abcd)
+        XCTAssertFalse(editor.dirty)
+        select(.paste, second)
+        XCTAssertFalse(editor.canPresent)
+        XCTAssertFalse(editor.openExternal(second))
+        XCTAssertEqual(editor.image, original)
+        editor.resolvePaste(.enlarge)
+        XCTAssertEqual(editor.selection?.content, next)
+        XCTAssertEqual(editor.url, first)
+        XCTAssertEqual(recent, [first])
+        editor.undo()
+        XCTAssertEqual(editor.image, original)
+        XCTAssertFalse(editor.dirty)
+    }
+
+    func testFilePanelFiltersAndFailurePreserveEditsAndActiveDrafts() {
+        XCTAssertEqual(ImportKind.open.types.compactMap(\.preferredFilenameExtension), ["bmp", "png", "pcx"])
+        XCTAssertEqual(ImportKind.paste.types, ImportKind.open.types)
+        XCTAssertEqual(ImportKind.paste.prompt, "Insert")
+        XCTAssertEqual(ImportKind.palette.types.first?.preferredFilenameExtension, "pal")
+        XCTAssertNotNil(ImportKind.palette.message)
+        editor.openExternal(first)
+        edit()
+        let edited = editor.image
+        editor.receive(.failure(CocoaError(.fileReadNoPermission)), for: .open)
+        XCTAssertNotNil(editor.warning)
+        XCTAssertFalse(editor.mayDiscard())
+        editor.warning = nil
+        editor.isExportingPalette = true
+        XCTAssertFalse(editor.openExternal(second))
+        XCTAssertFalse(editor.mayDiscard())
+        editor.isExportingPalette = false
+        editor.dialog = .text
+        editor.requestImport(.open)
+        XCTAssertFalse(editor.isImporting)
+        editor.receive(.success(second), for: .paste)
+        XCTAssertEqual(editor.dialog, .text)
+        XCTAssertEqual(editor.image, edited)
+        XCTAssertEqual(editor.past, [original])
     }
 
     func testCopyToFlattensMaskedPixelsWithoutChangingDocumentOrSavePoint() throws {
@@ -206,7 +274,8 @@ final class DocumentTests: XCTestCase {
         editor.files.chooseDestination = { _, d in (unsupported, d) }
         XCTAssertFalse(editor.save())
         XCTAssertFalse(FileManager.default.fileExists(atPath: unsupported.path))
-        XCTAssertEqual(warnings.count, 1)
+        XCTAssertNotNil(editor.warning)
+        editor.warning = nil
         for depth in [BMPDepth.monochrome, .sixteen, .indexed] {
             let url = directory.appendingPathComponent("export-\(depth.rawValue).BMP")
             editor.files.chooseDestination = { _, _ in (url, depth) }

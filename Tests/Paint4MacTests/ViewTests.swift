@@ -92,6 +92,30 @@ final class ViewTests: XCTestCase {
         }
     }
 
+    @MainActor func testSwiftUISaveAccessoryAndPasteSheetLeaveTheDocumentUntouched() async {
+        _ = NSApplication.shared
+        let depth = BMPDepthSelection(.indexed)
+        let host = NSHostingView(rootView: BMPDepthPicker(selection: depth))
+        XCTAssertEqual(host.fittingSize, NSSize(width: 265, height: 28))
+        host.rootView.$selection.depth.wrappedValue = .sixteen
+        XCTAssertEqual(depth.depth, .sixteen)
+
+        let editor = Editor()
+        let original = Bitmap(width: 4, height: 4)
+        editor.reset(original)
+        editor.insert(Bitmap(width: 6, height: 4))
+        let prompt = NSHostingView(rootView: PasteSizeDialog(editor: editor))
+        XCTAssertEqual(prompt.fittingSize.width, 380)
+        XCTAssertGreaterThan(prompt.fittingSize.height, 80)
+        XCTAssertFalse(editor.canPresent)
+        XCTAssertTrue(editor.image == original)
+        editor.sheet = nil // Dismissing the sheet discards the pending bitmap.
+        editor.resolvePaste(.enlarge)
+        XCTAssertTrue(editor.canPresent)
+        XCTAssertTrue(editor.image == original)
+        XCTAssertFalse(editor.canUndo)
+    }
+
     @MainActor func testMouseCoordinatesButtonsModifiersAndTracking() async throws {
         _ = NSApplication.shared
         let editor = Editor()
@@ -225,7 +249,7 @@ final class ViewTests: XCTestCase {
         editor.reset(Bitmap(width: 12, height: 8))
         let paper = Paper(editor)
         let original = editor.image
-        func raster(_ zoom: Int, grid: Bool) throws -> Data {
+        func raster(_ zoom: Int, grid: Bool, tiled: Bool = false) throws -> Data {
             editor.zoom = zoom
             editor.grid = grid
             let width = editor.image.width * zoom, height = editor.image.height * zoom
@@ -237,7 +261,17 @@ final class ViewTests: XCTestCase {
             NSGraphicsContext.saveGraphicsState()
             defer { NSGraphicsContext.restoreGraphicsState() }
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            paper.draw(paper.bounds)
+            if tiled {
+                for tile in [CGRect(x: 0, y: 0, width: 13, height: height),
+                             CGRect(x: 13, y: 0, width: width - 13, height: height)] {
+                    context.saveGState()
+                    context.clip(to: tile)
+                    paper.draw(tile)
+                    context.restoreGState()
+                }
+            } else {
+                paper.draw(paper.bounds)
+            }
             return Data(bytes: try XCTUnwrap(context.data), count: width * height * 4)
         }
         XCTAssertEqual(try raster(2, grid: false), try raster(2, grid: true))
@@ -245,6 +279,9 @@ final class ViewTests: XCTestCase {
         XCTAssertNotEqual(plain, try raster(4, grid: true))
         editor.marquee = CGRect(x: 1, y: 1, width: 5, height: 3)
         XCTAssertNotEqual(plain, try raster(4, grid: false))
+        for zoom in [4, 6, 8] {
+            XCTAssertEqual(try raster(zoom, grid: true), try raster(zoom, grid: true, tiled: true))
+        }
         XCTAssertEqual(editor.image, original)
         XCTAssertFalse(editor.dirty)
     }
@@ -299,6 +336,15 @@ final class ViewTests: XCTestCase {
         let file = try XCTUnwrap(bar.item(withTitle: "File")?.submenu)
         XCTAssertFalse(file.items.contains { $0.title.localizedCaseInsensitiveContains("wallpaper") })
         XCTAssertTrue(try item("File", "Print Preview…").isEnabled)
+        try invoke("File", "Open…")
+        XCTAssertTrue(editor.isImporting)
+        XCTAssertFalse(try item("Edit", "Paste From…").isEnabled)
+        XCTAssertFalse(try item("Colors", "Save Colors…").isEnabled)
+        editor.isImporting = false
+        try invoke("Colors", "Save Colors…")
+        XCTAssertTrue(editor.isExportingPalette)
+        XCTAssertFalse(try item("File", "Open…").isEnabled)
+        editor.isExportingPalette = false
         try invoke("Image", "Invert Colors")
         XCTAssertTrue(editor.dirty)
         try invoke("Edit", "Undo")

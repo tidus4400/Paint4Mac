@@ -6,6 +6,18 @@ enum Dialog: String, Identifiable {
     var id: String { rawValue }
 }
 
+enum EditorSheet: Identifiable {
+    case edit(Dialog)
+    case paste(Bitmap)
+
+    var id: String {
+        switch self {
+        case .edit(let dialog): return dialog.id
+        case .paste: return "Paste Size"
+        }
+    }
+}
+
 struct Selection {
     var content: Bitmap
     var origin: PixelPoint
@@ -62,7 +74,18 @@ final class Editor: ObservableObject {
     @Published var thumbnailVisible = false
     @Published var bitmapVisible = false
     @Published var textToolbarVisible = true
-    @Published var dialog: Dialog?
+    @Published var sheet: EditorSheet?
+    var dialog: Dialog? {
+        get { if case .edit(let dialog) = sheet { return dialog }; return nil }
+        set { sheet = newValue.map(EditorSheet.edit) }
+    }
+    @Published var warning: EditorWarning?
+    @Published var isImporting = false
+    @Published var isExportingPalette = false
+    var importKind: ImportKind = .open
+    var canPresent: Bool {
+        sheet == nil && warning == nil && !isImporting && !isExportingPalette
+    }
     @Published var cursor: PixelPoint?
     @Published var selection: Selection?
     @Published var marquee: CGRect?
@@ -243,17 +266,29 @@ final class Editor: ObservableObject {
     }
 
     func insert(_ bitmap: Bitmap) {
+        guard canPresent else { return }
+        if bitmap.width > image.width || bitmap.height > image.height {
+            sheet = .paste(bitmap)
+        } else {
+            paste(bitmap, enlarge: false)
+        }
+    }
+
+    enum PasteSize { case enlarge, keepSize, cancel }
+
+    func resolvePaste(_ size: PasteSize) {
+        guard case .paste(let bitmap) = sheet else { return }
+        sheet = nil
+        if size != .cancel { paste(bitmap, enlarge: size == .enlarge) }
+    }
+
+    private func paste(_ bitmap: Bitmap, enlarge: Bool) {
         let old = image
         var underlay = old
-        if bitmap.width > old.width || bitmap.height > old.height {
-            switch files.confirmPasteSize() {
-            case .enlarge:
-                let w = max(bitmap.width, old.width), h = max(bitmap.height, old.height)
-                guard Bitmap.isValidSize(width: w, height: h) else { warn("The combined image is too large."); return }
-                underlay = old.resized(width: w, height: h, color: background)
-            case .keepSize: break
-            case .cancel: return
-            }
+        if enlarge {
+            let w = max(bitmap.width, old.width), h = max(bitmap.height, old.height)
+            guard Bitmap.isValidSize(width: w, height: h) else { warn("The combined image is too large."); return }
+            underlay = old.resized(width: w, height: h, color: background)
         }
         // Switching tools commits any current selection. Wait until paste is accepted.
         choose(.select)

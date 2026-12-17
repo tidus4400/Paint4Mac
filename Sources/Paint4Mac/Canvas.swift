@@ -88,6 +88,26 @@ final class CanvasScrollView: NSScrollView {
     }
 }
 
+/// The supplied rect can be a small, scrolled part of a very large drawing.
+/// Anchor the grid to the bitmap origin, even for partial redraws.
+struct PixelGrid: Shape {
+    let scale: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard scale >= 4, !rect.isEmpty else { return path }
+        for x in stride(from: floor(rect.minX / scale) * scale, through: rect.maxX, by: scale) {
+            path.move(to: CGPoint(x: x, y: rect.minY))
+            path.addLine(to: CGPoint(x: x, y: rect.maxY))
+        }
+        for y in stride(from: floor(rect.minY / scale) * scale, through: rect.maxY, by: scale) {
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+        }
+        return path
+    }
+}
+
 final class Paper: NSView {
     let editor: Editor
     private var tracking: NSTrackingArea?
@@ -125,27 +145,27 @@ final class Paper: NSView {
         c.scaleBy(x: 1, y: -1)
         c.draw(editor.image.cgImage, in: bounds)
         c.restoreGState()
+        // Stroke the SwiftUI paths in the same context as the bitmap so a scroll
+        // or a zoom cannot temporarily separate the overlays from their pixels.
+        c.saveGState()
+        defer { c.restoreGState() }
         c.setShouldAntialias(false)
+        c.setLineWidth(1)
         if editor.grid && scale >= 4 {
             c.setStrokeColor(NSColor.gray.withAlphaComponent(0.55).cgColor)
-            c.setLineWidth(1)
-            for x in stride(from: floor(dirtyRect.minX / scale) * scale, through: dirtyRect.maxX, by: scale) {
-                c.move(to: CGPoint(x: x, y: dirtyRect.minY))
-                c.addLine(to: CGPoint(x: x, y: dirtyRect.maxY))
-            }
-            for y in stride(from: floor(dirtyRect.minY / scale) * scale, through: dirtyRect.maxY, by: scale) {
-                c.move(to: CGPoint(x: dirtyRect.minX, y: y))
-                c.addLine(to: CGPoint(x: dirtyRect.maxX, y: y))
-            }
+            c.addPath(PixelGrid(scale: scale).path(in: dirtyRect).cgPath)
             c.strokePath()
         }
         if let area = editor.marquee ?? editor.selection?.bounds {
             let frame = area.applying(CGAffineTransform(scaleX: scale, y: scale)).insetBy(dx: 0.5, dy: 0.5)
+            let outline = Path(frame).cgPath
             c.setStrokeColor(NSColor.white.cgColor)
-            c.stroke(frame)
+            c.addPath(outline)
+            c.strokePath()
             c.setStrokeColor(NSColor.black.cgColor)
             c.setLineDash(phase: 0, lengths: [4, 4])
-            c.stroke(frame)
+            c.addPath(outline)
+            c.strokePath()
         }
     }
 

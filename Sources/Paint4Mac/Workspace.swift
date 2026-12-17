@@ -55,7 +55,16 @@ struct Workspace: View {
             }
         })
         .navigationTitle(editor.title)
-        .sheet(item: $editor.dialog) { dialog in EditorDialog(editor: editor, dialog: dialog) }
+        .modifier(FilePanels(editor: editor))
+        .sheet(item: $editor.sheet) { sheet in
+            switch sheet {
+            case .edit(let dialog): EditorDialog(editor: editor, dialog: dialog)
+            case .paste: PasteSizeDialog(editor: editor)
+            }
+        }
+        .alert(item: $editor.warning) { warning in
+            Alert(title: Text(warning.message), dismissButton: .default(Text("OK")))
+        }
     }
 
     private var toolbox: some View {
@@ -94,7 +103,7 @@ struct Workspace: View {
     private var topBar: some View {
         HStack(spacing: 9) {
             action("doc.badge.plus", "New") { editor.newImage() }
-            action("folder", "Open") { editor.open() }
+            action("folder", "Open") { editor.requestImport(.open) }
             action("square.and.arrow.down", "Save") { editor.save() }
             Divider().frame(height: 20)
             action("arrow.uturn.backward", "Undo") { editor.undo() }.disabled(!editor.canUndo)
@@ -169,7 +178,7 @@ private struct Palette: View {
     private func picker(_ label: String, color: Binding<UInt32>) -> some View {
         ColorPicker(label, selection: Binding(
             get: { color.wrappedValue.color },
-            set: { color.wrappedValue = UInt32(rgb: NSColor($0)) }
+            set: { color.wrappedValue = UInt32(rgb: $0) }
         ), supportsOpacity: false)
         .labelsHidden().help(label)
     }

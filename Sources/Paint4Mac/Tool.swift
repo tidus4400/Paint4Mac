@@ -32,13 +32,13 @@ enum FillMode: String, CaseIterable {
 }
 
 extension UInt32 {
-    var nativeColor: NSColor {
-        NSColor(srgbRed: CGFloat((self >> 16) & 255) / 255, green: CGFloat((self >> 8) & 255) / 255,
-                blue: CGFloat(self & 255) / 255, alpha: 1)
+    var color: Color {
+        Color(.sRGB, red: Double((self >> 16) & 255) / 255, green: Double((self >> 8) & 255) / 255,
+              blue: Double(self & 255) / 255)
     }
-    var color: Color { Color(nativeColor) }
-    init(rgb color: NSColor) {
-        let c = color.usingColorSpace(.sRGB) ?? .black
+    // Resolve picker colors (including Display P3 and grayscale) in the bitmap's color space.
+    init(rgb color: Color) {
+        let c = NSColor(color).usingColorSpace(.sRGB) ?? .black
         let r = UInt32((c.redComponent * 255).rounded())
         let g = UInt32((c.greenComponent * 255).rounded())
         let b = UInt32((c.blueComponent * 255).rounded())

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Open drawings and export palettes with SwiftUI file panels. Save As keeps the four BMP color depths, and the paste sheet lets you enlarge the canvas, clip the image or cancel without changing the drawing.
+
 ### Fixed
 
 - Paint4Mac now passes the Homebrew update token to the tap notification workflow after publication. Manual retries use the same path.

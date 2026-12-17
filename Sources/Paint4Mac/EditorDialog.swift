@@ -1,5 +1,25 @@
 import SwiftUI
 
+struct PasteSizeDialog: View {
+    let editor: Editor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Enlarge the canvas to fit the image?").font(.headline)
+            Text("Keeping the current size clips pixels outside the canvas.")
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Keep Size") { editor.resolvePaste(.keepSize) }
+                Spacer()
+                Button("Cancel") { editor.resolvePaste(.cancel) }.keyboardShortcut(.cancelAction)
+                Button("Enlarge") { editor.resolvePaste(.enlarge) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+    }
+}
+
 struct EditorDialog: View {
     @ObservedObject var editor: Editor
     @State private var draft: DialogDraft
@@ -137,7 +157,7 @@ struct EditorDialog: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.35)))
             ColorPicker("Foreground", selection: $draft.swatch, supportsOpacity: false)
             Spacer()
-            Text(String(format: "#%06X", UInt32(rgb: NSColor(draft.swatch)) & 0xFFFFFF))
+            Text(String(format: "#%06X", UInt32(rgb: draft.swatch) & 0xFFFFFF))
                 .font(.system(.body, design: .monospaced))
         }
     }

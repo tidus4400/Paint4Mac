@@ -52,7 +52,7 @@ public struct Bitmap: Equatable, Sendable {
         let x = min(a.x, b.x), y = min(a.y, b.y)
         var result = Bitmap(width: abs(b.x - a.x) + 1, height: abs(b.y - a.y) + 1, color: mask == nil ? .max : 0)
         if let mask {
-            result.polygon(mask.map { PixelPoint($0.x - x, $0.y - y) }, color: .max, fill: .max)
+            result.fillPolygonInterior(mask.map { PixelPoint($0.x - x, $0.y - y) }, color: .max)
         }
         for row in 0..<result.height {
             for column in 0..<result.width where result[column, row] != 0 {
@@ -71,7 +71,7 @@ public struct Bitmap: Equatable, Sendable {
         let right = min(width - 1, max(a.x, b.x)), bottom = min(height - 1, max(a.y, b.y))
         guard x <= right, y <= bottom else { return }
         var stencil = Bitmap(width: right - x + 1, height: bottom - y + 1, color: 0)
-        stencil.polygon(mask.map { PixelPoint($0.x - x, $0.y - y) }, color: .max, fill: .max)
+        stencil.fillPolygonInterior(mask.map { PixelPoint($0.x - x, $0.y - y) }, color: .max)
         for row in 0..<stencil.height {
             for column in 0..<stencil.width where stencil[column, row] != 0 {
                 self[x + column, y + row] = color

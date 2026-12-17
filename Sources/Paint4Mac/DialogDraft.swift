@@ -33,12 +33,12 @@ enum CanvasUnit: String, CaseIterable {
     }
 }
 
-/// Edits stay local to the sheet until the user confirms a valid draft.
+/// Edits stay in the sheet or live text box until the user accepts a valid draft.
 struct DialogDraft {
     let dialog: Dialog
     var text = ""
     var family = "Helvetica"
-    var size = "18"
+    var size = "11"
     var bold = false
     var italic = false
     var width: String
@@ -51,8 +51,18 @@ struct DialogDraft {
     var skewAcross = true
     var swatch: Color
 
+    static func textFont(family: String, size: CGFloat, bold: Bool, italic: Bool) -> NSFont {
+        let manager = NSFontManager.shared
+        var font = manager.font(withFamily: family, traits: [], weight: 5, size: size)
+            ?? NSFont(name: family, size: size) ?? NSFont.systemFont(ofSize: size)
+        if bold { font = manager.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = manager.convert(font, toHaveTrait: .italicFontMask) }
+        return font
+    }
+
     init(editor: Editor, dialog: Dialog) {
         self.dialog = dialog
+        if dialog == .text && NSFontManager.shared.availableFontFamilies.contains("Arial") { family = "Arial" }
         width = String(editor.image.width)
         height = String(editor.image.height)
         monochrome = editor.monochrome
@@ -155,5 +165,30 @@ struct DialogDraft {
             editor.foreground = rgb
         }
         editor.dialog = nil
+    }
+}
+
+/// The text tool reports both pointer pixels. The editable interior and the
+/// opaque paper stop just before the right and lower edges.
+struct CanvasTextLayout {
+    let font: NSFont
+    let paragraph: NSParagraphStyle
+    let lineHeight: CGFloat
+    let options: NSString.DrawingOptions = [.usesLineFragmentOrigin]
+
+    init(family: String, size: Int, bold: Bool, italic: Bool, zoom: Int = 1) {
+        font = DialogDraft.textFont(family: family, size: CGFloat(size * zoom), bold: bold, italic: italic)
+        let native = NSLayoutManager().defaultLineHeight(for: font)
+        // The default 8 pt sample advances by 14 drawing pixels per line.
+        lineHeight = max(native, ceil(CGFloat(size) * 1.25) * CGFloat(zoom))
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineHeight - native
+        paragraph = style
+    }
+
+    func attributed(_ string: String, color: NSColor) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: [
+            .font: font, .foregroundColor: color, .paragraphStyle: paragraph
+        ])
     }
 }

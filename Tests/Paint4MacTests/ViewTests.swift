@@ -116,6 +116,121 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(editor.canUndo)
     }
 
+    @MainActor func testCurveAtActualSizeAndEightTimesZoom() async throws {
+        for zoom in [1, 8] {
+            let editor = Editor()
+            let blank = Bitmap(width: 80, height: 64)
+            editor.reset(blank)
+            editor.zoom = zoom
+            editor.choose(.curve)
+            let paper = Paper(editor)
+            paper.setFrameSize(NSSize(width: 80 * zoom, height: 64 * zoom))
+            let window = window(for: paper)
+            defer { window.close() }
+
+            func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int) throws -> NSEvent {
+                let p = NSPoint(x: CGFloat((x + 1) * zoom) - 0.25, y: CGFloat(y * zoom) + 0.25)
+                return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(p, to: nil),
+                    modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            func drag(_ x: Int, _ y: Int, _ u: Int, _ v: Int) throws {
+                paper.mouseDown(with: try event(.leftMouseDown, x, y))
+                paper.mouseDragged(with: try event(.leftMouseDragged, u, v))
+                paper.mouseUp(with: try event(.leftMouseUp, u, v))
+            }
+            try drag(10, 30, 70, 30)
+            XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 60)
+            try drag(40, 30, 40, 2)
+            XCTAssertEqual(editor.image[40, 9], editor.foreground)
+            XCTAssertTrue(editor.past.isEmpty)
+            try drag(55, 30, 55, 60)
+            XCTAssertEqual(editor.image[60, 39], editor.foreground)
+            XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 62)
+            XCTAssertEqual(editor.past, [blank])
+            editor.undo()
+            XCTAssertEqual(editor.image, blank)
+        }
+    }
+
+    @MainActor func testTypingInTheDraggedTextBoxAndChangingTools() async throws {
+        let editor = Editor()
+        let blank = Bitmap(width: 140, height: 100)
+        editor.reset(blank)
+        editor.choose(.text)
+        let host = NSHostingView(rootView: Workspace(editor: editor))
+        host.setFrameSize(NSSize(width: 920, height: 655))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        editor.requestFocus = nil
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+        func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int) throws -> NSEvent {
+            let p = NSPoint(x: x, y: y)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(p, to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        paper.mouseDown(with: try event(.leftMouseDown, 10, 10))
+        paper.mouseDragged(with: try event(.leftMouseDragged, 115, 56))
+        paper.mouseUp(with: try event(.leftMouseUp, 115, 56))
+        host.layoutSubtreeIfNeeded()
+        let view = try XCTUnwrap(paper.subviews.compactMap { $0 as? NSTextView }.first)
+        XCTAssertTrue(window.firstResponder === view)
+        XCTAssertEqual(view.frame, CGRect(x: 10, y: 10, width: 105, height: 46))
+        editor.textDraft?.size = "0"
+        view.insertText("hi", replacementRange: view.selectedRange())
+        paper.mouseDown(with: try event(.leftMouseDown, 125, 70))
+        paper.mouseUp(with: try event(.leftMouseUp, 125, 70))
+        XCTAssertTrue(window.firstResponder === view)
+        XCTAssertTrue(editor.past.isEmpty)
+        editor.textDraft?.size = "11"
+        view.insertNewline(nil)
+        view.insertText("hi", replacementRange: view.selectedRange())
+        XCTAssertEqual(editor.textDraft?.text, "hi\nhi")
+        XCTAssertEqual(editor.image, blank)
+        editor.zoom = 4
+        scroll.updatePaper()
+        XCTAssertEqual(view.frame, CGRect(x: 40, y: 40, width: 420, height: 184))
+        XCTAssertEqual(view.string, "hi\nhi")
+        editor.choose(.pencil)
+        scroll.updatePaper()
+        // Let SwiftUI complete a layout pass after the toolbar disappears.
+        processEvents(for: 0.1)
+        XCTAssertNil(view.superview)
+        XCTAssertTrue(window.firstResponder === paper)
+        XCTAssertNotEqual(editor.image, blank)
+        XCTAssertEqual(editor.past, [blank])
+        editor.undo()
+        XCTAssertEqual(editor.image, blank)
+        XCTAssertFalse(window.isVisible)
+    }
+
+    @MainActor private func processEvents(for interval: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(interval))
+    }
+
+    @MainActor func testAirbrushBuildsUpWhileHeldAndStopsOnRelease() async throws {
+        let editor = Editor()
+        let blank = Bitmap(width: 48, height: 48)
+        editor.reset(blank)
+        editor.choose(.spray)
+        let point = PixelPoint(24, 24)
+        editor.down(point, right: false, option: false, clicks: 1)
+        let initial = editor.image
+        let deadline = Date().addingTimeInterval(2)
+        while editor.image == initial && Date() < deadline {
+            processEvents(for: 0.03)
+        }
+        editor.up(point, shift: false)
+        let final = editor.image
+        XCTAssertGreaterThan(final.pixels.filter { $0 == editor.foreground }.count,
+                             initial.pixels.filter { $0 == editor.foreground }.count)
+        processEvents(for: 0.12)
+        XCTAssertEqual(editor.image, final)
+        XCTAssertEqual(editor.past, [blank])
+    }
+
     @MainActor func testMouseCoordinatesButtonsModifiersAndTracking() async throws {
         _ = NSApplication.shared
         let editor = Editor()

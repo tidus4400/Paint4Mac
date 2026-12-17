@@ -124,3 +124,18 @@ The gesture tests check zoom levels and pointer position using synthetic input. 
 The original universal development builds were exercised on macOS 11.7.11 under Intel emulation and macOS 27.3 in an Apple Silicon guest. On Intel, a 301 × 179 BMP was edited and saved. Reading back its pixels verified the inversion and pencil strokes. On Apple Silicon a filled canvas with multiline text was saved and reloaded. Canceling a close preserved the drawing and undo history. The pixel grid displayed at 400%.
 
 This covers a subset of the tools. Physical Intel hardware, physical printing and exhaustive compatibility with every reference operation have not been tested.
+
+## Windows 95 tool comparisons
+
+The [observation table](Behavior.md#windows-95-tool-observations) records how to repeat the checks. Run the fixed fixtures without a Windows installation or a graphical session.
+
+```sh
+swift test --filter 'WindowsRasterTests|WindowsCurveTests|StrokeReferenceTests|Windows95ShapeTests|WindowsToolTests|EditorGestureTests'
+```
+
+- `WindowsRasterTests` checks 227 shape samples and 143 stroke samples, including repeated gestures, on white tiles. Each fixture starts with the two coordinate pairs. The remaining fields describe every black row run. The comparison includes blank rows and the area outside the expected shape.
+- `WindowsCurveTests` checks 28 complete pixel maps across both bends of 14 curves, including a loop and all five widths. `StrokeReferenceTests` and `Windows95ShapeTests` check brush and eraser sheets, polygon previews, closing edges and fill styles.
+- `WindowsToolTests` and `EditorGestureTests` replay tool choices, buttons, pointer motion, selection masks, document history and draft handling. Airbrush checks the tap limit and radius. A repeatable random stream in `StrokeReferenceTests` verifies that the spray can reach each rim. Text checks box dimensions, ink counts, line spacing, wrapping, color changes, cancellation and undo with the installed Mac fonts.
+- In both isolated Mac guests, run `ViewTests` as described above. The graphical cases exercise Curve through AppKit at 100% and 800%, including input near a pixel edge. They also check that a held Airbrush adds ink and stops on release, and that typing two lines in a dragged text box survives a zoom change before switching tools.
+
+To extend the fixtures, first record the actions and results in a disposable Windows 95 guest. Measure original drawings after the pointer has left the canvas. Check repeated runs and both drag directions. Record any differences before changing the implementation. Keep reference application images, guest files and local automation out of Git.

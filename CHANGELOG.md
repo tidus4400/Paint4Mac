@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixed
+
+- Curve now bends farther on the first drag, uses square ends at wider settings and drops an unfinished preview when you change tools.
+- Line, Pencil, Brush and Eraser follow the measured Windows 95 pixel edges more closely. Brush starts at 4 px and Airbrush starts with a 4 px radius.
+- Rectangle, Ellipse and Rounded rectangle stop at the dragged boundary. Solid shapes use Paper. Polygon starts with a dragged edge and stays open until you close it.
+- Free selection follows the inside of the traced boundary. Rectangular Select still includes both endpoints.
+- The default palette uses the 28 measured swatch colors, including pure red, green and blue.
+
+### Changed
+
+- Click or drag to type directly on the canvas. Text starts at 8 pt, wraps and grows by a line as you type. Option-click opens the text sheet.
+- Magnifier remembers the last enlargement, starting at 400%, and returns to the previous tool. The zoom controls, keyboard and trackpad still step through all five levels.
+
 ## [0.1.6] - 2026-12-17
 
 ### Fixed

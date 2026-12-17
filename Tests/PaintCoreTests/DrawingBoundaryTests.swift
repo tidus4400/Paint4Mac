@@ -87,7 +87,7 @@ final class DrawingBoundaryTests: XCTestCase {
         var image = Bitmap(width: 9, height: 9)
         image.curve(p, p, control: p, control2: p, color: ink, size: 3)
         var expected = Bitmap(width: 9, height: 9)
-        expected.line(p, p, color: ink, size: 3)
+        expected.line(p, p, color: ink, size: 3, tip: .square)
         XCTAssertEqual(image, expected)
         let a = PixelPoint(-8, 0), b = PixelPoint(12, 0)
         image.curve(a, b, control: .init(6, 0), color: fill)

@@ -17,7 +17,7 @@ struct PixelCanvas: NSViewRepresentable {
             guard let paper, let window = paper.window else { return }
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
-            window.makeFirstResponder(paper)
+            paper.focusEditor()
         }
         return scroll
     }
@@ -108,15 +108,100 @@ struct PixelGrid: Shape {
     }
 }
 
+/// The insertion point, marked text and typing undo belong to AppKit. The
+/// document changes only when the editor accepts the entire text box.
+private final class CanvasTextView: NSTextView {
+    private let typingHistory = UndoManager()
+    override var undoManager: UndoManager? { typingHistory }
+
+    override func didChangeText() {
+        super.didChangeText()
+        guard let paper = superview as? Paper else { return }
+        paper.editor.textDraft?.text = string
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard let paper = superview as? Paper, !hasMarkedText() else {
+            super.keyDown(with: event)
+            return
+        }
+        if event.keyCode == 53 {
+            paper.editor.cancel()
+        } else if event.keyCode == 36 && event.modifierFlags.contains(.command) {
+            paper.editor.commitText()
+        } else {
+            super.keyDown(with: event)
+            return
+        }
+        paper.refresh()
+    }
+}
+
 final class Paper: NSView {
     let editor: Editor
     private var tracking: NSTrackingArea?
     private var renderedRevision: UInt64?
     private var renderedGrid = false
+    private var textView: CanvasTextView?
+
+    func focusEditor() {
+        if let textView, editor.textDraft != nil { window?.makeFirstResponder(textView) }
+        else { window?.makeFirstResponder(self) }
+    }
+
+    private func updateTextBox() {
+        guard let draft = editor.textDraft, let box = editor.textInterior else {
+            if let textView {
+                if window?.firstResponder === textView { window?.makeFirstResponder(self) }
+                textView.removeFromSuperview()
+                self.textView = nil
+            }
+            return
+        }
+        let zoom = CGFloat(editor.zoom)
+        let frame = box.applying(CGAffineTransform(scaleX: zoom, y: zoom))
+        let view = textView ?? CanvasTextView(frame: frame)
+        if textView == nil {
+            view.isRichText = false
+            view.allowsUndo = true
+            view.isAutomaticQuoteSubstitutionEnabled = false
+            view.isAutomaticDashSubstitutionEnabled = false
+            view.isVerticallyResizable = false
+            view.isHorizontallyResizable = false
+            view.layoutManager?.usesFontLeading = false
+            view.textContainer?.lineFragmentPadding = 0
+            view.textContainer?.widthTracksTextView = true
+            view.wantsLayer = true
+            view.layer?.borderWidth = 1
+            view.layer?.borderColor = NSColor.controlAccentColor.cgColor
+            view.string = draft.text
+            view.setAccessibilityLabel("Text to insert")
+            addSubview(view)
+            textView = view
+            focusEditor()
+        }
+        if view.frame != frame { view.frame = frame }
+        let pixels = min(512, max(1, Int(draft.size) ?? 11))
+        let layout = CanvasTextLayout(family: draft.family, size: pixels, bold: draft.bold,
+                                      italic: draft.italic, zoom: editor.zoom)
+        if view.font != layout.font {
+            view.font = layout.font
+            view.textContainerInset = NSSize(width: editor.textInset * zoom, height: zoom)
+            view.defaultParagraphStyle = layout.paragraph
+            view.textStorage?.addAttribute(.paragraphStyle, value: layout.paragraph,
+                                           range: NSRange(location: 0, length: view.string.utf16.count))
+        }
+        let ink = NSColor(editor.foreground.color)
+        if view.textColor != ink { view.textColor = ink }
+        view.insertionPointColor = ink
+        view.drawsBackground = editor.opaque
+        view.backgroundColor = NSColor(editor.background.color)
+    }
 
     @discardableResult
     func refresh() -> Bool {
         if window?.title != editor.title { window?.title = editor.title }
+        updateTextBox()
         let grid = editor.grid && editor.zoom >= 4
         // Moving the pointer updates the status line without recopying the bitmap.
         if renderedRevision != editor.revision || grid != renderedGrid {
@@ -256,6 +341,7 @@ final class Paper: NSView {
         window?.makeFirstResponder(self)
         editor.down(point(event), right: event.type == .rightMouseDown || event.modifierFlags.contains(.control),
                     option: event.modifierFlags.contains(.option), clicks: event.clickCount)
+        if editor.textDraft != nil { focusEditor() }
     }
     override func mouseDragged(with event: NSEvent) {
         autoscroll(with: event)
@@ -263,7 +349,10 @@ final class Paper: NSView {
         editor.cursor = p
         editor.drag(p, shift: event.modifierFlags.contains(.shift))
     }
-    override func mouseUp(with event: NSEvent) { editor.up(point(event), shift: event.modifierFlags.contains(.shift)) }
+    override func mouseUp(with event: NSEvent) {
+        editor.up(point(event), shift: event.modifierFlags.contains(.shift))
+        if editor.tool == .text { updateTextBox() }
+    }
     override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
     override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
     override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }

@@ -7,6 +7,13 @@ struct Workspace: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            if let draft = editor.textDraft {
+                // Big Sur can read the previous toolbar during its removal.
+                // Keep that read valid without reviving an accepted draft.
+                textBar(Binding(get: { editor.textDraft ?? draft }, set: {
+                    if editor.textDraft != nil { editor.textDraft = $0 }
+                }))
+            }
             Divider()
             HStack(spacing: 0) {
                 if editor.toolboxVisible {
@@ -102,9 +109,11 @@ struct Workspace: View {
 
     private var topBar: some View {
         HStack(spacing: 9) {
-            action("doc.badge.plus", "New") { editor.newImage() }
-            action("folder", "Open") { editor.requestImport(.open) }
-            action("square.and.arrow.down", "Save") { editor.save() }
+            Group {
+                action("doc.badge.plus", "New") { editor.newImage() }
+                action("folder", "Open") { editor.requestImport(.open) }
+                action("square.and.arrow.down", "Save") { editor.save() }
+            }.disabled(!editor.canPresent)
             Divider().frame(height: 20)
             action("arrow.uturn.backward", "Undo") { editor.undo() }.disabled(!editor.canUndo)
             action("arrow.uturn.forward", "Redo") { editor.redo() }.disabled(!editor.canRedo)
@@ -121,10 +130,37 @@ struct Workspace: View {
         .padding(.horizontal, 14).frame(height: 47)
     }
 
+    private func textBar(_ draft: Binding<DialogDraft>) -> some View {
+        let input = draft.wrappedValue.validate(in: editor)
+        return HStack {
+            if editor.textToolbarVisible {
+                Picker("Font", selection: draft.family) {
+                    ForEach(NSFontManager.shared.availableFontFamilies, id: \.self) { name in
+                        Text(name).tag(name)
+                    }
+                }.frame(width: 190)
+                Picker("Size", selection: draft.size) {
+                    ForEach([8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72], id: \.self) { pt in
+                        Text("\(pt) pt").tag(String((pt * 96 + 36) / 72))
+                    }
+                }.frame(width: 110)
+                Toggle("Bold", isOn: draft.bold)
+                Toggle("Italic", isOn: draft.italic)
+            }
+            Spacer()
+            if let problem = input.problem { Text(problem).font(.caption).foregroundColor(.red) }
+            Button("Cancel") { editor.cancel() }.keyboardShortcut(.cancelAction)
+            Button("Insert") { editor.commitText() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!input.canApply)
+        }
+        .padding(.horizontal, 14).padding(.bottom, 8)
+    }
+
     @ViewBuilder private var options: some View {
         if editor.tool.hasWidth {
             Picker("Size", selection: $editor.activeSize) {
-                ForEach([1, 2, 3, 4, 5, 6, 8, 9, 12, 16, 24, 32], id: \.self) { n in Text("\(n) px").tag(n) }
+                ForEach([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 24, 32], id: \.self) { n in Text("\(n) px").tag(n) }
             }
             .frame(width: 110)
         }
@@ -142,6 +178,13 @@ struct Workspace: View {
         } else if editor.tool.isSelection || editor.tool == .text {
             Toggle("Draw opaque", isOn: $editor.opaque)
         } else if editor.tool == .zoom {
+            HStack(spacing: 3) {
+                ForEach([1, 2, 6, 8], id: \.self) { scale in
+                    Button("\(scale)×") { editor.useMagnifier(scale) }
+                        .foregroundColor(editor.zoom == scale ? .accentColor : .primary)
+                        .accessibility(addTraits: editor.zoom == scale ? .isSelected : [])
+                }
+            }
             Toggle("Show grid", isOn: $editor.grid).disabled(editor.zoom < 4)
         }
     }
@@ -153,13 +196,13 @@ struct Workspace: View {
             if let p = editor.cursor {
                 Text("\(p.x), \(p.y)").font(.system(size: 12, design: .monospaced))
             }
-            if let r = editor.marquee ?? editor.selection?.bounds {
-                Text("Selection \(Int(r.width)) × \(Int(r.height))")
+            if let r = editor.marquee ?? editor.textBox ?? editor.selection?.bounds {
+                Text("\(editor.tool == .text ? "Text" : "Selection") \(Int(r.width)) × \(Int(r.height))")
             }
             Divider().frame(height: 14)
             Button { editor.dialog = .attributes } label: {
                 Text("\(editor.image.width) × \(editor.image.height) px")
-            }.buttonStyle(PlainButtonStyle()).help("Image attributes")
+            }.buttonStyle(PlainButtonStyle()).help("Image attributes").disabled(!editor.canPresent)
         }
         .font(.system(size: 12)).foregroundColor(.secondary)
         .padding(.horizontal, 14).frame(height: 28)
@@ -209,7 +252,10 @@ private struct Palette: View {
                                 .frame(minWidth: 18, maxWidth: 34, minHeight: 22, maxHeight: 22)
                                 .overlay(SwatchInput { right, count in
                                     if right { editor.background = editor.swatches[i] }
-                                    else if count == 2 && !editor.monochrome { editor.colorIndex = i; editor.dialog = .swatch }
+                                    else if count == 2 && !editor.monochrome && editor.canPresent {
+                                        editor.colorIndex = i
+                                        editor.dialog = .swatch
+                                    }
                                     else { editor.foreground = editor.swatches[i] }
                                 })
                                 .help("Click for foreground, right-click for background, double-click to edit")
@@ -222,7 +268,7 @@ private struct Palette: View {
                 editor.colorIndex = editor.palette.firstIndex(of: editor.foreground) ?? 0
                 editor.dialog = .swatch
             } label: { Label("Edit Colors", systemImage: "paintpalette") }
-            .disabled(editor.monochrome)
+            .disabled(editor.monochrome || !editor.canPresent)
         }
         .padding(.horizontal, 14).frame(height: 68)
     }

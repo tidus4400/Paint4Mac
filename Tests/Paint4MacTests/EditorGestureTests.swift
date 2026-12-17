@@ -139,16 +139,19 @@ final class EditorGestureTests: XCTestCase {
         XCTAssertEqual(e.past.count, 2)
     }
 
-    func testMagnifierAnchorsAndClampsWithoutEditing() {
-        let e = canvas(.zoom)
-        for scale in [2, 4, 6, 8, 8] {
-            e.click(5, 6)
-            XCTAssertEqual(e.zoom, scale)
+    func testMagnifierTogglesFourTimesAndRestoresTheDrawingTool() {
+        let e = canvas(.pencil)
+        for right in [false, true] {
+            e.choose(.zoom)
+            e.click(5, 6, right: right)
+            XCTAssertEqual(e.zoom, 4)
             XCTAssertEqual(e.zoomAnchor, PixelPoint(5, 6))
-        }
-        for scale in [6, 4, 2, 1, 1] {
-            e.click(7, 2, right: true)
-            XCTAssertEqual(e.zoom, scale)
+            XCTAssertEqual(e.tool, .pencil)
+            e.choose(.zoom)
+            e.click(7, 2, right: right)
+            XCTAssertEqual(e.zoom, 1)
+            XCTAssertEqual(e.zoomAnchor, PixelPoint(7, 2))
+            XCTAssertEqual(e.tool, .pencil)
         }
         XCTAssertTrue(e.past.isEmpty)
         XCTAssertFalse(e.dirty)
@@ -179,26 +182,30 @@ final class EditorGestureTests: XCTestCase {
                 let e = canvas(tool)
                 e.fill = mode
                 e.stroke(from: .init(1, 1), to: .init(9, 9), right: true)
-                XCTAssertEqual(e.image[5, 1], blue, tool.rawValue)
-                XCTAssertEqual(e.image[5, 5], mode == .outline ? white : (mode == .both ? red : blue))
-                XCTAssertEqual(e.image[1, 1], tool == .rectangle ? blue : white)
+                XCTAssertEqual(e.image[5, 1], mode == .solid ? red : blue, tool.rawValue)
+                XCTAssertEqual(e.image[5, 5], mode == .outline ? white : red)
+                XCTAssertEqual(e.image[1, 1], tool == .rectangle ? (mode == .solid ? red : blue) : white)
                 XCTAssertEqual(e.past, [blank])
             }
         }
         let e = canvas(.rectangle)
         e.stroke(from: .init(2, 2), to: .init(8, 4), shift: true)
-        XCTAssertEqual(e.image[5, 8], red)
+        XCTAssertEqual(e.image[5, 7], red)
+        XCTAssertEqual(e.image[5, 8], white)
         XCTAssertEqual(e.image[5, 4], white)
     }
 
-    func testPolygonHoverAndDoubleClickYieldOneClosedShape() {
+    func testOpenPolygonDoesNotFollowHoverAndDoubleClickClosesOnce() {
         let e = canvas(.polygon)
         e.fill = .both
         e.click(1, 1)
         e.hover(.init(12, 1))
-        XCTAssertEqual(e.image[12, 1], red)
-        e.click(8, 1)
+        XCTAssertEqual(e.image, blank)
+        XCTAssertFalse(e.canUndo)
+        e.stroke(from: .init(1, 1), to: .init(8, 1))
         e.click(1, 8)
+        XCTAssertEqual(e.image[1, 4], white)
+        XCTAssertEqual(e.image[2, 2], white)
         XCTAssertTrue(e.past.isEmpty)
         e.click(1, 8, clicks: 2)
         XCTAssertEqual(e.image[12, 1], white)
@@ -221,7 +228,8 @@ final class EditorGestureTests: XCTestCase {
         let curve = e.image
         XCTAssertNotEqual(curve, bent)
         XCTAssertEqual(curve[1, 6], red)
-        XCTAssertEqual(curve[13, 6], red)
+        XCTAssertEqual(curve[12, 7], red)
+        XCTAssertEqual(curve[13, 6], white)
         XCTAssertEqual(e.past, [blank])
         e.stroke(from: .init(1, 9), to: .init(13, 9))
         e.undo()

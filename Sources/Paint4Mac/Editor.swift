@@ -68,18 +68,18 @@ final class Editor: ObservableObject {
     @Published var foreground: UInt32 = 0xff000000
     @Published var background: UInt32 = 0xffffffff
     @Published var palette: [UInt32] = [
-        0xff000000, 0xff737373, 0xff821314, 0xff827a14, 0xff127235, 0xff007e82, 0xff192979,
-        0xff76247b, 0xff904d23, 0xffc76723, 0xff5d643a, 0xff405777, 0xff564476, 0xffa5335e,
-        0xffffffff, 0xffcacaca, 0xffff2424, 0xffffdf00, 0xff24e24e, 0xff00e0e0, 0xff255dff,
-        0xffe435db, 0xffedb18d, 0xffff9733, 0xffb9ec66, 0xff75bfff, 0xffb49aff, 0xffff98bf
+        0xff000000, 0xff808080, 0xff800000, 0xff808000, 0xff008000, 0xff008080, 0xff000080,
+        0xff800080, 0xff808040, 0xff004040, 0xff0080ff, 0xff004080, 0xff4000ff, 0xff804000,
+        0xffffffff, 0xffc0c0c0, 0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff,
+        0xffff00ff, 0xffffff80, 0xff00ff80, 0xff80ffff, 0xff8080ff, 0xffff0080, 0xffff8040
     ]
     @Published var opaque = false
     @Published var fill: FillMode = .outline
     @Published var brushTip: BrushTip = .round
     @Published var stroke = 1
-    @Published var brush = 5
+    @Published var brush = 4
     @Published var eraser = 8
-    @Published var radius = 9
+    @Published var radius = 4
     @Published var zoom = 1
     @Published var grid = false
     @Published var toolboxVisible = true
@@ -98,7 +98,7 @@ final class Editor: ObservableObject {
     @Published var isExportingPalette = false
     var importKind: ImportKind = .open
     var canPresent: Bool {
-        sheet == nil && warning == nil && !isImporting && !isExportingPalette
+        sheet == nil && textDraft == nil && warning == nil && !isImporting && !isExportingPalette
     }
     @Published var cursor: PixelPoint?
     // A trace can change shape while its bounding rectangle stays the same.
@@ -115,8 +115,18 @@ final class Editor: ObservableObject {
     var future: [Bitmap] { redoStack.map(\.bitmap) }
     var colorIndex = 0
     var textOrigin = PixelPoint(0, 0)
-    var textInk: UInt32 = 0
-    var textPaper: UInt32 = 0
+    private(set) var textBox: CGRect?
+    @Published var textDraft: DialogDraft? {
+        didSet {
+            if textDraft == nil { textBox = nil }
+            else { growTextBox() }
+        }
+    }
+    var textInterior: CGRect? {
+        guard let box = textBox else { return nil }
+        return CGRect(x: box.minX, y: box.minY, width: box.width - 1, height: box.height - 1)
+    }
+    var textInset: CGFloat { min(2, floor(((textInterior?.width ?? 1) - 1) / 2)) }
     var files = FileActions()
     var requestFocus: (() -> Void)?
     var zoomAnchor: PixelPoint?
@@ -132,11 +142,12 @@ final class Editor: ObservableObject {
     private var movingFrom: PixelPoint?
     private var timer: Timer?
     private var previousTool: Tool = .pencil
+    private var magnification = 4
 
     init() { saved = image }
 
-    var canUndo: Bool { before != nil || !history.isEmpty }
-    var canRedo: Bool { before == nil && !redoStack.isEmpty }
+    var canUndo: Bool { textDraft == nil && (before != nil || !history.isEmpty) }
+    var canRedo: Bool { textDraft == nil && before == nil && !redoStack.isEmpty }
     var dirty: Bool { savedMode != monochrome || image != saved }
     var title: String { (url?.lastPathComponent ?? "Untitled") + (dirty ? " — Edited" : "") }
     var activeSize: Int {
@@ -159,8 +170,14 @@ final class Editor: ObservableObject {
     }
 
     func choose(_ next: Tool) {
-        finish()
-        if tool != .sample { previousTool = tool }
+        guard commitText() else { return }
+        if tool == .curve && before != nil {
+            cancel()
+        } else {
+            if tool == .polygon && points.count >= 3 { previewPolygon(points, closed: true) }
+            finish()
+        }
+        if tool != .sample && tool != .zoom { previousTool = tool }
         tool = next
         requestFocus?()
     }
@@ -225,12 +242,14 @@ final class Editor: ObservableObject {
     }
 
     func cancel() {
+        if textDraft != nil { textDraft = nil }
         if let before { image = before }
         self.before = nil
         finish()
     }
 
     func undo() {
+        guard textDraft == nil else { return }
         if before != nil { cancel(); return }
         finish()
         guard let old = history.popLast() else { return }
@@ -240,6 +259,7 @@ final class Editor: ObservableObject {
     }
 
     func redo() {
+        guard textDraft == nil else { return }
         finish()
         guard let next = redoStack.popLast() else { return }
         history.append(Snapshot(bitmap: image, monochrome: monochrome))
@@ -261,6 +281,7 @@ final class Editor: ObservableObject {
     }
 
     func selectAll() {
+        guard textDraft == nil else { return }
         choose(.select)
         selection = Selection(content: image, origin: PixelPoint(0, 0),
                               underlay: Bitmap(width: image.width, height: image.height, color: background))
@@ -299,15 +320,16 @@ final class Editor: ObservableObject {
     }
 
     private func paste(_ bitmap: Bitmap, enlarge: Bool) {
-        let old = image
-        var underlay = old
-        if enlarge {
-            let w = max(bitmap.width, old.width), h = max(bitmap.height, old.height)
-            guard Bitmap.isValidSize(width: w, height: h) else { warn("The combined image is too large."); return }
-            underlay = old.resized(width: w, height: h, color: background)
+        let w = max(bitmap.width, image.width), h = max(bitmap.height, image.height)
+        guard !enlarge || Bitmap.isValidSize(width: w, height: h) else {
+            warn("The combined image is too large.")
+            return
         }
-        // Switching tools commits any current selection. Wait until paste is accepted.
+        // Resolve unfinished tools only after accepting the paste. Snapshot
+        // the resulting drawing so undo cannot restore a discarded preview.
         choose(.select)
+        let old = image
+        let underlay = enlarge ? old.resized(width: w, height: h, color: background) : old
         var inserted = bitmap
         if monochrome { inserted.makeMonochrome(patterned: true) }
         selection = Selection(content: inserted, origin: PixelPoint(0, 0), underlay: underlay)
@@ -323,12 +345,24 @@ final class Editor: ObservableObject {
         zoom = Self.scales[next]
     }
 
+    func useMagnifier(_ scale: Int, anchor: PixelPoint? = nil) {
+        guard tool == .zoom, Self.scales.contains(scale) else { return }
+        if scale > 1 { magnification = scale }
+        zoomAnchor = anchor
+        zoom = scale
+        tool = previousTool
+    }
+
     private func clipped(_ p: PixelPoint) -> PixelPoint {
         PixelPoint(max(0, min(p.x, image.width - 1)), max(0, min(p.y, image.height - 1)))
     }
 
     func down(_ p: PixelPoint, right: Bool, option: Bool, clicks: Int) {
         guard p == clipped(p) else { return }
+        if textDraft != nil {
+            commitText()
+            return
+        }
         start = p
         last = p
         if before == nil {
@@ -347,30 +381,38 @@ final class Editor: ObservableObject {
         }
         selection = nil
         switch tool {
-        case .zoom: changeZoom(right ? -1 : 1, anchor: p)
+        case .zoom:
+            useMagnifier(zoom == 1 ? magnification : 1, anchor: p)
         case .sample:
             if right { background = image[p.x, p.y] } else { foreground = image[p.x, p.y] }
             tool = previousTool
         case .text:
-            textOrigin = p
-            textInk = ink
-            textPaper = paper
-            dialog = .text
+            textBox = nil
+            // Option-click keeps the Mac sheet available for pixel-size input.
+            if option {
+                textOrigin = p
+                dialog = .text
+                return
+            }
+            before = image
+            drag(p, shift: false)
         case .polygon:
-            if before == nil { before = image }
-            if clicks >= 2 && points.count >= 3 {
-                previewPolygon(points)
+            if before == nil {
+                before = image
+                points = [p]
+            } else if clicks >= 2 && points.count >= 3 {
+                previewPolygon(points, closed: true)
                 completeGesture()
             } else {
-                if points.last != p { points.append(p) }
-                previewPolygon(points)
+                previewPolygon(points + [p])
             }
         default:
             if before == nil { before = image }
             if tool == .lasso { points = [p] }
             if tool == .bucket { image.floodFill(at: p, color: ink) }
             if tool == .spray {
-                timer = Timer.scheduledTimer(withTimeInterval: 0.045, repeats: true) { [weak self] _ in
+                // About 18 bursts per second on a stationary reference hold.
+                timer = Timer.scheduledTimer(withTimeInterval: 0.055, repeats: true) { [weak self] _ in
                     guard let self, self.before != nil else { return }
                     self.image.spray(at: self.last, color: self.ink, radius: self.radius)
                 }
@@ -379,40 +421,74 @@ final class Editor: ObservableObject {
         }
     }
 
-    private var interior: UInt32? {
-        switch fill {
-        case .outline: return nil
-        case .both: return paper
-        case .solid: return ink
-        }
-    }
-    private func previewPolygon(_ vertices: [PixelPoint]) {
+    private var outline: UInt32 { fill == .solid ? paper : ink }
+    private var interior: UInt32? { fill == .outline ? nil : paper }
+
+    private func previewPolygon(_ vertices: [PixelPoint], closed: Bool = false) {
         guard var preview = before else { return }
-        if vertices.count == 2 { preview.line(vertices[0], vertices[1], color: ink, size: stroke) }
-        if vertices.count >= 3 { preview.polygon(vertices, color: ink, size: stroke, fill: interior) }
+        preview.polygon(vertices, color: closed ? outline : ink, size: stroke, fill: interior,
+                        closed: closed, solid: fill == .solid)
         image = preview
     }
-    func hover(_ p: PixelPoint) {
-        cursor = p
-        if tool == .polygon && before != nil { previewPolygon(points + [p]) }
+
+    func hover(_ p: PixelPoint) { cursor = p }
+
+    private func growTextBox() {
+        guard let draft = textDraft, let box = textInterior,
+              case let .text(size) = draft.validate(in: self) else { return }
+        let layout = CanvasTextLayout(family: draft.family, size: size, bold: draft.bold, italic: draft.italic)
+        // Include the insertion point on a trailing empty line.
+        let string = draft.text.hasSuffix("\n") ? draft.text + " " : draft.text
+        let text = layout.attributed(string, color: .black)
+        let available = CGSize(width: box.width - 2 * textInset, height: 32768)
+        let measured = text.boundingRect(with: available, options: layout.options)
+        let lines = ceil(measured.height / layout.lineHeight)
+        let extra = lines - floor(box.height / layout.lineHeight)
+        if extra > 0 {
+            let height = min(box.height + extra * layout.lineHeight, CGFloat(image.height) - box.minY)
+            textBox?.size.height = height + 1
+        }
+    }
+
+    /// A tool change or a click outside the text box finishes one edit.
+    /// Leave an invalid draft available for correction.
+    @discardableResult
+    func commitText() -> Bool {
+        guard let draft = textDraft else { return true }
+        if !draft.text.isEmpty {
+            guard draft.validate(in: self).canApply else { return false }
+            draft.apply(to: self)
+        }
+        textDraft = nil
+        return true
     }
 
     func drag(_ position: PixelPoint, shift: Bool) {
         guard let base = before else { return }
         var p = clipped(position)
+        if movingFrom == nil && (tool == .lasso || tool == .text || (tool.isShape && tool != .polygon)) {
+            // Let the far boundary reach the outside of the final pixel.
+            p = PixelPoint(max(0, min(position.x, image.width)), max(0, min(position.y, image.height)))
+        }
         if let origin = movingFrom {
             selection?.origin = origin.offset(p.x - start.x, p.y - start.y)
             renderSelection()
             return
         }
-        if shift && (tool == .line || tool.isShape) { p = p.constrained(from: start, line: tool == .line) }
+        if shift && tool == .polygon, let vertex = points.last {
+            p = p.constrained(from: vertex, line: true)
+        } else if shift && (tool == .line || tool.isShape) {
+            p = p.constrained(from: start, line: tool == .line)
+        }
         switch tool {
-        case .select, .lasso:
+        case .select, .lasso, .text:
             if tool == .lasso && p != points.last { points.append(p) }
             // Only the freehand trace retains earlier extrema as the pointer returns.
             let initial = CGRect(x: start.x, y: start.y, width: 1, height: 1)
             let area = tool == .lasso ? (marquee ?? initial) : initial
             marquee = area.union(CGRect(x: p.x, y: p.y, width: 1, height: 1))
+        case .polygon:
+            previewPolygon(points + [p])
         case .pencil, .brush:
             image.line(last, p, color: ink, size: tool == .pencil ? 1 : brush, tip: tool == .pencil ? .round : brushTip)
         case .eraser:
@@ -423,11 +499,13 @@ final class Editor: ObservableObject {
             var result = base
             switch tool {
             case .rectangle, .rounded:
-                result.rectangle(start, p, color: ink, size: stroke, fill: interior, radius: tool == .rounded ? 12 : 0)
-            case .ellipse: result.ellipse(start, p, color: ink, size: stroke, fill: interior)
+                result.rectangle(from: start, to: p, color: outline, size: stroke, fill: interior,
+                                 radius: tool == .rounded ? 8 : 0)
+            case .ellipse: result.ellipse(from: start, to: p, color: outline, size: stroke, fill: interior)
             case .curve where points.count >= 2:
                 result.curve(points[0], points[1], control: points.count == 2 ? p : points[2],
                              control2: points.count == 2 ? nil : p, color: ink, size: stroke)
+            case .curve: result.line(start, p, color: ink, size: stroke, tip: .square, includeEnd: false)
             default: result.line(start, p, color: ink, size: stroke)
             }
             image = result
@@ -437,21 +515,47 @@ final class Editor: ObservableObject {
     }
 
     func up(_ p: PixelPoint, shift: Bool) {
-        guard before != nil, tool != .polygon else { return }
-        if last != p || movingFrom != nil { drag(p, shift: shift) }
+        guard before != nil else { return }
+        if last != p || movingFrom != nil || (tool == .polygon && shift) { drag(p, shift: shift) }
+        if tool == .polygon {
+            if points.count >= 3, let first = points.first,
+               abs(last.x - first.x) <= 2 && abs(last.y - first.y) <= 2 {
+                previewPolygon(points, closed: true)
+                completeGesture()
+            } else if points.last != last {
+                points.append(last)
+            } else if points.count == 1 {
+                // A click without a first edge does not start a polygon.
+                cancel()
+            }
+            return
+        }
         if tool == .curve {
             if points.isEmpty { points = [start, last]; return }
             if points.count == 2 { points.append(last); return }
         }
-        if tool.isSelection && movingFrom == nil, let rect = marquee,
-           (rect.width > 1 || rect.height > 1), tool == .select || points.count >= 3 {
-            let a = PixelPoint(Int(rect.minX), Int(rect.minY))
-            let b = PixelPoint(Int(rect.maxX) - 1, Int(rect.maxY) - 1)
-            let mask = tool == .lasso ? points : nil
-            var underlay = image
-            underlay.clear(a, b, color: background, mask: mask)
-            selection = Selection(content: image.cropped(a, b, mask: mask), origin: a, underlay: underlay)
+        if tool == .text, let box = marquee {
+            textOrigin = PixelPoint(Int(box.minX), Int(box.minY))
+            textBox = CGRect(x: box.minX, y: box.minY,
+                             width: min(max(26, box.width), CGFloat(image.width - textOrigin.x + 1)),
+                             height: min(max(15, box.height), CGFloat(image.height - textOrigin.y + 1)))
+            completeGesture()
+            textDraft = DialogDraft(editor: self, dialog: .text)
+            return
         }
-        completeGesture()
+        defer { completeGesture() }
+        guard tool.isSelection, movingFrom == nil, let rect = marquee,
+              rect.width > 1 || rect.height > 1 else { return }
+        // Select includes both pointer pixels. A lasso traces a region boundary.
+        let mask = tool == .lasso ? points : nil
+        let inset = mask == nil ? 1 : 2
+        let a = PixelPoint(Int(rect.minX), Int(rect.minY))
+        let b = PixelPoint(Int(rect.maxX) - inset, Int(rect.maxY) - inset)
+        guard b.x >= a.x, b.y >= a.y else { return }
+        let content = image.cropped(a, b, mask: mask)
+        guard mask == nil || content.pixels.contains(where: { $0 != 0 }) else { return }
+        var underlay = image
+        underlay.clear(a, b, color: background, mask: mask)
+        selection = Selection(content: content, origin: a, underlay: underlay)
     }
 }

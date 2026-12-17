@@ -14,24 +14,24 @@ Click a tool to see its options in the top bar. Use **View** to show a hidden to
 | --- | --- |
 | Pencil | Drag to draw a one-pixel line. |
 | Brush | Choose a size and a Round, Square, Slash or Backslash tip, then drag. |
-| Airbrush | Choose the spray size. Hold the button down to build up color or drag to spread it. |
+| Airbrush | Choose a radius. The small, medium and large reference sprays use 4, 8 and 12 px. Hold the button down to build up color or drag to spread it. |
 | Eraser | Drag to paint with the background color. Right-drag to replace only pixels that match the foreground color. |
 | Fill | Click inside a closed outline to fill the connected area of matching color. If the color escapes, undo and check for a gap. |
 | Pick color | Click to use a pixel’s color as the foreground, or right-click to use it as the background. Paint4Mac returns to your previous tool. |
 | Line | Drag between the endpoints. Hold Shift to constrain the direction. |
-| Curve | Drag a straight line between the endpoints. Drag once to bend it and a second time to finish the curve. |
+| Curve | Drag the straight starting line. Click or drag once for each of the two bends. Escape or switching tools before the second bend discards the preview. |
 | Rectangle | Drag between opposite corners. Hold Shift for a square. |
 | Rounded rectangle | Drag to draw a box with rounded corners. Hold Shift for equal sides. |
 | Ellipse | Drag to set the bounding box. Hold Shift for a circle. |
-| Polygon | Click each corner, then double-click the last corner to close the shape. |
-| Text | Click the upper-left corner for the text. Type in the sheet, expand **Text Toolbar** for font options, then choose **Insert** or press **⌘Return**. |
+| Polygon | Drag the first edge, then click each corner. Double-click the last corner or return to the start to close the shape. |
+| Text | Click or drag a box and type on the canvas. Click outside it, switch tools or press **⌘Return** to insert the text. Escape cancels. |
 | Select | Drag a rectangle around an area. |
 | Free selection | Trace around the part of the image you want to keep. Release to close the outline. |
-| Magnifier | Click a point to zoom in or right-click to zoom out. |
+| Magnifier | Click a point to switch between 100% and the last enlargement, initially 400%. Either button works. Use the Magnifier buttons for 1×, 2×, 6× or 8×. Each action restores your previous tool. |
 
-For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with the foreground color.
+For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with Paper, the background color. Right-drag swaps the two colors. For rectangles and ellipses, the larger x and y coordinates sit just outside the shape.
 
-Text becomes pixels when you insert it. To change it immediately, undo the insertion and enter the text again.
+Text wraps to the width of the box and grows downward as needed until it reaches the image edge. Use **View → Text Toolbar** for fonts and sizes. Change Ink or Paper while typing to recolor the box. Option-click opens the Mac text sheet for entering an exact size in pixels. Once you insert the text, it becomes part of the drawing. Undo removes the entire insertion.
 
 ## Colors and palettes
 
@@ -46,7 +46,7 @@ Choose **Image → Attributes… → Black and white** to convert the drawing. T
 
 Use **Select** to drag a rectangle from one corner to the opposite corner.
 
-With **Free selection**, hold the mouse button and trace around the pixels you want. The dashed line follows your pointer. Release to connect the last point to the first. The outline follows the selected pixels, including any bends in the shape.
+Select includes both corner pixels. With **Free selection**, the trace marks the edge of the region. Hold the mouse button and trace around the pixels you want. The dashed line follows your pointer. Release to connect the last point to the first. The outline follows the selected pixels, including any bends in the shape.
 
 To move an L-shaped selection, grab either arm of the L. Dragging in the empty corner starts a new selection. Press Escape during a drag to cancel it.
 
@@ -85,7 +85,7 @@ Canvas dimensions use pixels, inches or centimeters at 96 pixels per inch. Each 
 
 ## Zoom and navigation
 
-Choose **100%, 200%, 400%, 600% or 800%** in the top bar, use the Magnifier or press **⌘=** and **⌘−** to step through the levels. **⌘0** returns to actual size. Zoom changes only the view.
+Choose **100%, 200%, 400%, 600% or 800%** in the top bar, or press **⌘=** and **⌘−** to step through the levels. **⌘0** returns to actual size. Zoom changes only the view.
 
 - Scroll to pan when the image is larger than the visible area.
 - Choose **View → Thumbnail** above 100% to keep the whole picture in sight.
@@ -128,7 +128,7 @@ Choose **File → Save As…** (⇧⌘S) to change the filename or format. End t
 | Select all / Clear selection | ⌘A / Delete |
 | Duplicate a selection | ⌥ + drag |
 | Finish a selection / Cancel an unfinished gesture | Return / Escape |
-| Insert text from the text sheet | ⌘Return |
+| Insert text from the canvas or text sheet | ⌘Return |
 | Canvas attributes / Invert colors | ⌘E / ⌘I |
 | Zoom in / Zoom out / Actual size | ⌘= / ⌘− / ⌘0 |
 | Toggle pixel grid / View bitmap | ⌘G / ⌘F |

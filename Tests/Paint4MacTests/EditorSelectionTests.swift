@@ -116,11 +116,11 @@ final class EditorSelectionTests: XCTestCase {
     private func selectL(in e: Editor) {
         e.choose(.lasso)
         e.down(.init(1, 1), right: false, option: false, clicks: 1)
-        e.drag(.init(7, 1), shift: false)
-        e.drag(.init(7, 3), shift: false)
-        e.drag(.init(3, 3), shift: false)
-        e.drag(.init(3, 7), shift: false)
-        e.up(.init(1, 7), shift: false) // Release supplies the last vertex and closes the left edge.
+        e.drag(.init(8, 1), shift: false)
+        e.drag(.init(8, 4), shift: false)
+        e.drag(.init(4, 4), shift: false)
+        e.drag(.init(4, 8), shift: false)
+        e.up(.init(1, 8), shift: false) // Release supplies the last vertex and closes the left edge.
     }
 
     func testDragInLassoNotchStartsNewSelectionWithoutMovingPixels() throws {
@@ -133,7 +133,7 @@ final class EditorSelectionTests: XCTestCase {
         e.down(.init(6, 6), right: false, option: false, clicks: 1)
         e.drag(.init(9, 6), shift: false)
         e.up(.init(6, 9), shift: false)
-        XCTAssertEqual(e.selection?.bounds, CGRect(x: 6, y: 6, width: 4, height: 4))
+        XCTAssertEqual(e.selection?.bounds, CGRect(x: 6, y: 6, width: 3, height: 3))
         XCTAssertEqual(e.image, original)
         XCTAssertTrue(e.past.isEmpty)
     }

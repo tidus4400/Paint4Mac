@@ -56,7 +56,7 @@ We sign release builds with Apple Developer ID. Apple has not yet notarized the 
 
 | Task | What you can do |
 | --- | --- |
-| [Draw and paint](Documentation/UserGuide.md#drawing-tools) | Use a one-pixel pencil, four brush tips, an airbrush, an eraser, fills, lines, curves, shapes and text. |
+| [Draw and paint](Documentation/UserGuide.md#drawing-tools) | Use a one-pixel pencil, four brush tips, an airbrush, an eraser, fills, lines, two-bend curves, shapes and text boxes. |
 | [Work with color](Documentation/UserGuide.md#colors-and-palettes) | Pick colors from the canvas, edit 28 swatches, exchange Windows palettes and draw in black and white. |
 | [Edit a selection](Documentation/UserGuide.md#selections-and-pasting) | Choose **Select** for a rectangle or **Free selection** to trace a shape. Move, duplicate, cut, paste or delete just the outlined pixels. Undo or redo up to three edits. |
 | [Resize and transform](Documentation/UserGuide.md#canvas-size-and-transforms) | Crop or extend the canvas. Flip, rotate, stretch, skew or invert the selection or the full image. |
@@ -67,7 +67,7 @@ We sign release builds with Apple Developer ID. Apple has not yet notarized the 
 
 1. Launch Paint4Mac. Start on the blank white canvas or press **⌘O** to open an image.
 2. Choose **Brush** in the left toolbox. Pick a tip and size in the top bar, click a color at the bottom, then drag on the canvas.
-3. Choose **Text**, click where the words should start, type a caption and press **⌘Return** to insert it. Use **⌘Z** to undo.
+3. Choose **Text**, drag a box for the words, type a caption and press **⌘Return** to insert it. Use **⌘Z** to undo.
 4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format.
 
 **Opening a transparent PNG?** Paint4Mac places the image on a white background. Use **Save As…** with a new filename to preserve the original transparency.
@@ -91,7 +91,7 @@ Scripts/build.sh
 | `Scripts/build.sh AppleSilicon` | `build/AppleSilicon/Paint4Mac.app` | `arm64` |
 | `Scripts/build.sh Intel` | `build/Intel/Paint4Mac.app` | `x86_64` |
 
-If you already have a checkout, run `Scripts/build.sh` from its root to build your current branch. Local builds use ad hoc signatures. See [development instructions](CONTRIBUTING.md#development), [testing on both Macs](Documentation/Testing.md) and [release signing](Documentation/Releasing.md).
+If you already have a checkout, run `Scripts/build.sh` from its root to build your current branch. Local builds use ad hoc signatures. The [tool comparison tests](Documentation/Testing.md#windows-95-tool-comparisons) replay measured Windows 95 drawing gestures. See [development instructions](CONTRIBUTING.md#development), [testing on both Macs](Documentation/Testing.md) and [release signing](Documentation/Releasing.md).
 
 ## About Paint4Mac
 

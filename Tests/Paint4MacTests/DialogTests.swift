@@ -250,7 +250,7 @@ final class DialogTests: XCTestCase {
     func testTextCommitsOnceWithAvailableAndMissingFonts() {
         for family in ["Helvetica", "UnknownFontForDialogTest"] {
             let e = editor(.text, width: 96, height: 64)
-            e.textInk = black
+            e.foreground = black
             var draft = DialogDraft(editor: e, dialog: .text)
             draft.family = family
             draft.text = "Hello\nWorld"

@@ -195,24 +195,29 @@ extension Editor {
 
     func addText(_ string: String, family: String, size: Int, bold: Bool, italic: Bool) {
         let old = image
-        var font = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: CGFloat(size))
-            ?? NSFont(name: family, size: CGFloat(size)) ?? NSFont.systemFont(ofSize: CGFloat(size))
-        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
-        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-        let label = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: NSColor(textInk.color)])
-        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        let available = CGSize(width: image.width - textOrigin.x, height: 32768)
-        let size = label.boundingRect(with: available, options: options).size
-        let rect = CGRect(x: CGFloat(textOrigin.x), y: CGFloat(image.height - textOrigin.y) - ceil(size.height),
-                          width: ceil(size.width), height: ceil(size.height))
+        let layout = CanvasTextLayout(family: family, size: size, bold: bold, italic: italic)
+        let label = layout.attributed(string, color: NSColor(foreground.color))
+        let top = CGFloat(image.height - textOrigin.y)
+        let box = textInterior.map { CGRect(x: $0.minX, y: top - $0.height, width: $0.width, height: $0.height) }
+        let available = CGSize(width: box.map { $0.width - 2 * textInset } ?? CGFloat(image.width - textOrigin.x),
+                               height: 32768)
+        let measured = label.boundingRect(with: available, options: layout.options).size
+        let rect = CGRect(x: CGFloat(textOrigin.x) + textInset,
+                          y: top - ceil(measured.height) - (box == nil ? 0 : 1),
+                          width: box == nil ? ceil(measured.width) : available.width, height: ceil(measured.height))
         image.draw { context in
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-            if self.opaque {
-                context.setFillColor(NSColor(self.textPaper.color).cgColor)
-                context.fill(rect)
+            if let box {
+                context.clip(to: box)
+                context.setAllowsAntialiasing(false)
+                context.setAllowsFontSmoothing(false)
             }
-            label.draw(with: rect, options: options)
+            if self.opaque {
+                context.setFillColor(NSColor(self.background.color).cgColor)
+                context.fill(box ?? rect)
+            }
+            label.draw(with: rect, options: layout.options)
             NSGraphicsContext.restoreGraphicsState()
         }
         record(old)

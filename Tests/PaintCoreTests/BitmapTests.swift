@@ -114,7 +114,7 @@ final class BitmapTests: XCTestCase {
         XCTAssertEqual(image[7, 7], white)
         XCTAssertEqual(image[0, 5], black)
         image.curve(.init(0, 0), .init(8, 0), control: .init(4, 8), color: blue)
-        XCTAssertEqual(image[4, 4], blue)
+        XCTAssertEqual(image[4, 6], blue)
         image.curve(.init(0, 0), .init(8, 0), control: .init(0, 8), control2: .init(8, 8), color: black)
         XCTAssertEqual(image[0, 0], black)
         XCTAssertEqual(image[4, 6], black)

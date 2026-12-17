@@ -113,19 +113,19 @@ final class Paper: NSView {
     private var tracking: NSTrackingArea?
     private var renderedRevision: UInt64?
     private var renderedGrid = false
-    private var renderedMarquee: CGRect?
 
-    func refresh() {
+    @discardableResult
+    func refresh() -> Bool {
         if window?.title != editor.title { window?.title = editor.title }
         let grid = editor.grid && editor.zoom >= 4
-        let box = editor.marquee ?? editor.selection?.bounds
         // Moving the pointer updates the status line without recopying the bitmap.
-        if renderedRevision != editor.revision || grid != renderedGrid || box != renderedMarquee {
+        if renderedRevision != editor.revision || grid != renderedGrid {
             renderedRevision = editor.revision
             renderedGrid = grid
-            renderedMarquee = box
             needsDisplay = true
+            return true
         }
+        return false
     }
     init(_ editor: Editor) {
         self.editor = editor
@@ -156,17 +156,84 @@ final class Paper: NSView {
             c.addPath(PixelGrid(scale: scale).path(in: dirtyRect).cgPath)
             c.strokePath()
         }
-        if let area = editor.marquee ?? editor.selection?.bounds {
+        let trace = editor.lassoTrace
+        if let first = trace.first {
+            func center(_ p: PixelPoint) -> CGPoint {
+                CGPoint(x: (CGFloat(p.x) + 0.5) * scale, y: (CGFloat(p.y) + 0.5) * scale)
+            }
+            var line = Path()
+            line.move(to: center(first))
+            for point in trace.dropFirst() { line.addLine(to: center(point)) }
+            stroke(line, in: c)
+        } else if let selection = editor.selection, selection.hasMask {
+            drawMask(selection, in: dirtyRect, context: c)
+        } else if let area = editor.marquee ?? editor.selection?.bounds {
             let frame = area.applying(CGAffineTransform(scaleX: scale, y: scale)).insetBy(dx: 0.5, dy: 0.5)
-            let outline = Path(frame).cgPath
-            c.setStrokeColor(NSColor.white.cgColor)
-            c.addPath(outline)
-            c.strokePath()
-            c.setStrokeColor(NSColor.black.cgColor)
-            c.setLineDash(phase: 0, lengths: [4, 4])
-            c.addPath(outline)
-            c.strokePath()
+            stroke(Path(frame), in: c)
         }
+    }
+
+    /// Paint the inside edge of each selected pixel. Anchor each four-point
+    /// dash to the mask so a clipped redraw starts at the same place as a full one.
+    private func drawMask(_ selection: Selection, in dirtyRect: CGRect, context: CGContext) {
+        let zoom = editor.zoom
+        let inverse = 1 / CGFloat(zoom)
+        let visible = dirtyRect.applying(CGAffineTransform(scaleX: inverse, y: inverse))
+            .intersection(selection.bounds)
+        guard !visible.isEmpty else { return }
+        let origin = selection.origin
+        let mask = selection.content
+        let columns = (Int(floor(visible.minX)) - origin.x)..<(Int(ceil(visible.maxX)) - origin.x)
+        let rows = (Int(floor(visible.minY)) - origin.y)..<(Int(ceil(visible.maxY)) - origin.y)
+        context.translateBy(x: CGFloat(origin.x * zoom), y: CGFloat(origin.y * zoom))
+        var light = Path(), dark = Path()
+        var segments = 0
+
+        func edge(_ x: Int, _ y: Int, horizontal: Bool) {
+            var position = horizontal ? x : y
+            let end = position + zoom
+            while position < end {
+                let length = min(end - position, 4 - position % 4)
+                let rect = horizontal ? CGRect(x: position, y: y, width: length, height: 1)
+                                      : CGRect(x: x, y: position, width: 1, height: length)
+                if position % 8 < 4 { dark.addRect(rect) } else { light.addRect(rect) }
+                segments += 1
+                position += length
+            }
+        }
+
+        for y in rows {
+            for x in columns where mask[x, y] != 0 {
+                let left = x * zoom, top = y * zoom
+                if mask[x, y - 1] == 0 { edge(left, top, horizontal: true) }
+                if mask[x, y + 1] == 0 { edge(left, top + zoom - 1, horizontal: true) }
+                if mask[x - 1, y] == 0 { edge(left, top, horizontal: false) }
+                if mask[x + 1, y] == 0 { edge(left + zoom - 1, top, horizontal: false) }
+            }
+            // Bound temporary storage even for dense clipboard masks.
+            if segments >= 8192 || y == rows.upperBound - 1 {
+                context.setFillColor(NSColor.white.cgColor)
+                context.addPath(light.cgPath)
+                context.fillPath()
+                context.setFillColor(NSColor.black.cgColor)
+                context.addPath(dark.cgPath)
+                context.fillPath()
+                light = Path()
+                dark = Path()
+                segments = 0
+            }
+        }
+    }
+
+    private func stroke(_ path: Path, in context: CGContext) {
+        let outline = path.cgPath
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.addPath(outline)
+        context.strokePath()
+        context.setStrokeColor(NSColor.black.cgColor)
+        context.setLineDash(phase: 0, lengths: [4, 4])
+        context.addPath(outline)
+        context.strokePath()
     }
 
     override func updateTrackingAreas() {

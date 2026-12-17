@@ -158,6 +158,22 @@ final class ViewTests: XCTestCase {
         XCTAssertEqual(editor.image[8, 6], editor.background)
         XCTAssertEqual(editor.image[8, 7], 0xffffffff)
         XCTAssertEqual(editor.past.count, 3)
+        let drawing = editor.image
+        for tool in [Tool.lasso, .select] {
+            editor.choose(tool)
+            paper.mouseDown(with: try mouse(.leftMouseDown, 1, 1))
+            paper.mouseDragged(with: try mouse(.leftMouseDragged, 10, 1))
+            paper.mouseUp(with: try mouse(.leftMouseUp, 10, 10))
+            let content = try XCTUnwrap(editor.selection).content
+            XCTAssertEqual(content[1, 8], tool == .lasso ? 0 : drawing[2, 9])
+            paper.mouseDown(with: try mouse(.leftMouseDown, 2, 9))
+            paper.mouseDragged(with: try mouse(.leftMouseDragged, 6, 9))
+            XCTAssertEqual(editor.selection != nil, tool == .select)
+            editor.cancel()
+            XCTAssertNil(editor.marquee)
+            XCTAssertNil(editor.selection)
+            XCTAssertEqual(editor.image, drawing)
+        }
         paper.mouseExited(with: try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: .zero,
             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
             eventNumber: 2, trackingNumber: 0, userData: nil)))
@@ -243,45 +259,97 @@ final class ViewTests: XCTestCase {
         }
     }
 
+    @MainActor private func raster(_ paper: Paper, zoom: Int, grid: Bool, tiled: Bool = false) throws -> Data {
+        let editor = paper.editor
+        editor.zoom = zoom
+        editor.grid = grid
+        let width = editor.image.width * zoom, height = editor.image.height * zoom
+        paper.setFrameSize(NSSize(width: width, height: height))
+        paper.refresh()
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        // The flipped flag describes the view. Supply the actual top-left
+        // transform AppKit would install before calling Paper.draw.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        if tiled {
+            let split = min(13, width / 2 + 1)
+            for tile in [CGRect(x: 0, y: 0, width: split, height: height),
+                         CGRect(x: split, y: 0, width: width - split, height: height)] {
+                context.saveGState()
+                context.clip(to: tile)
+                paper.draw(tile)
+                context.restoreGState()
+            }
+        } else {
+            paper.draw(paper.bounds)
+        }
+        return Data(bytes: try XCTUnwrap(context.data), count: width * height * 4)
+    }
+
     @MainActor func testGridAndSelectionAreDisplayOnly() async throws {
         _ = NSApplication.shared
         let editor = Editor()
         editor.reset(Bitmap(width: 12, height: 8))
         let paper = Paper(editor)
         let original = editor.image
-        func raster(_ zoom: Int, grid: Bool, tiled: Bool = false) throws -> Data {
-            editor.zoom = zoom
-            editor.grid = grid
-            let width = editor.image.width * zoom, height = editor.image.height * zoom
-            paper.setFrameSize(NSSize(width: width, height: height))
-            paper.refresh()
-            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
-                bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            if tiled {
-                for tile in [CGRect(x: 0, y: 0, width: 13, height: height),
-                             CGRect(x: 13, y: 0, width: width - 13, height: height)] {
-                    context.saveGState()
-                    context.clip(to: tile)
-                    paper.draw(tile)
-                    context.restoreGState()
-                }
-            } else {
-                paper.draw(paper.bounds)
-            }
-            return Data(bytes: try XCTUnwrap(context.data), count: width * height * 4)
-        }
-        XCTAssertEqual(try raster(2, grid: false), try raster(2, grid: true))
-        let plain = try raster(4, grid: false)
-        XCTAssertNotEqual(plain, try raster(4, grid: true))
+        XCTAssertEqual(try raster(paper, zoom: 2, grid: false), try raster(paper, zoom: 2, grid: true))
+        let plain = try raster(paper, zoom: 4, grid: false)
+        XCTAssertNotEqual(plain, try raster(paper, zoom: 4, grid: true))
         editor.marquee = CGRect(x: 1, y: 1, width: 5, height: 3)
-        XCTAssertNotEqual(plain, try raster(4, grid: false))
+        XCTAssertNotEqual(plain, try raster(paper, zoom: 4, grid: false))
         for zoom in [4, 6, 8] {
-            XCTAssertEqual(try raster(zoom, grid: true), try raster(zoom, grid: true, tiled: true))
+            XCTAssertEqual(try raster(paper, zoom: zoom, grid: true), try raster(paper, zoom: zoom, grid: true, tiled: true))
         }
+        XCTAssertEqual(editor.image, original)
+        XCTAssertFalse(editor.dirty)
+    }
+
+    @MainActor func testLassoTracksThePointerAndOutlinesOnlySelectedPixels() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let original = Bitmap(width: 12, height: 8, color: 0xff5588aa)
+        editor.reset(original)
+        editor.choose(.lasso)
+        let paper = Paper(editor)
+        let plain = try raster(paper, zoom: 8, grid: false)
+        editor.down(.init(1, 1), right: false, option: false, clicks: 1)
+        editor.drag(.init(8, 1), shift: false)
+        editor.drag(.init(8, 6), shift: false)
+        let open = try raster(paper, zoom: 8, grid: false)
+        // The live path is an open L. There is no bottom or left edge.
+        func changed(_ data: Data, x: Range<Int>, y: Range<Int>) -> Bool {
+            y.contains { row in
+                let range = ((row * 96 + x.lowerBound) * 4)..<((row * 96 + x.upperBound) * 4)
+                return data[range] != plain[range]
+            }
+        }
+        XCTAssertTrue(changed(open, x: 24..<56, y: 8..<16))
+        XCTAssertFalse(changed(open, x: 24..<56, y: 48..<56))
+        XCTAssertFalse(changed(open, x: 8..<16, y: 20..<44))
+        let area = editor.marquee
+        XCTAssertFalse(paper.refresh())
+        editor.drag(.init(6, 6), shift: false)
+        XCTAssertEqual(editor.marquee, area)
+        XCTAssertTrue(paper.refresh(), "The pointer moved inside unchanged bounds")
+        XCTAssertNotEqual(try raster(paper, zoom: 8, grid: false), open)
+        editor.drag(.init(6, 3), shift: false)
+        editor.up(.init(1, 3), shift: false)
+        let closed = try raster(paper, zoom: 8, grid: false)
+        XCTAssertTrue(changed(closed, x: 46..<51, y: 34..<50))
+        XCTAssertFalse(changed(closed, x: 8..<44, y: 34..<56))
+        XCTAssertTrue(changed(closed, x: 8..<12, y: 16..<30))
+        for zoom in [1, 2, 4, 6, 8] {
+            let full = try raster(paper, zoom: zoom, grid: false)
+            let tiled = try raster(paper, zoom: zoom, grid: false, tiled: true)
+            XCTAssertEqual(full, tiled, "Selection changed on a partial redraw at \(zoom)×")
+        }
+        editor.finish()
+        XCTAssertEqual(try raster(paper, zoom: 8, grid: false), plain)
         XCTAssertEqual(editor.image, original)
         XCTAssertFalse(editor.dirty)
     }
@@ -373,5 +441,141 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(try item("Colors", "Edit Colors…").isEnabled)
         XCTAssertFalse(try item("Colors", "Load Colors…").isEnabled)
         XCTAssertTrue(try item("Colors", "Save Colors…").isEnabled)
+    }
+}
+
+// Deliver events only to the offscreen paper. AppKit forwards them to its scroll view.
+private final class TrackpadEvent: NSEvent {
+    var kind: NSEvent.EventType = .magnify
+    var position = NSPoint.zero
+    var amount: CGFloat = 0
+    var gesturePhase: NSEvent.Phase = []
+    var momentum: NSEvent.Phase = []
+
+    override var type: NSEvent.EventType { kind }
+    override var locationInWindow: NSPoint { position }
+    override var magnification: CGFloat { amount }
+    override var phase: NSEvent.Phase { gesturePhase }
+    override var momentumPhase: NSEvent.Phase { momentum }
+    override var hasPreciseScrollingDeltas: Bool { true }
+    override var isDirectionInvertedFromDevice: Bool { false }
+    override var scrollingDeltaY: CGFloat { amount }
+    override var modifierFlags: NSEvent.ModifierFlags {
+        kind == .scrollWheel && momentum.isEmpty ? .command : []
+    }
+}
+
+extension ViewTests {
+    @MainActor func testTrackpadResponderReplay() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let original = editor.image
+        editor.click(207, 131)
+        editor.selectAll()
+        let edited = editor.image, revision = editor.revision, bounds = editor.selection?.bounds
+        let host = NSHostingView(rootView: PixelCanvas(editor: editor))
+        host.setFrameSize(NSSize(width: 300, height: 240))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+        XCTAssertTrue(!window.isVisible && editor.dirty && edited != original && bounds != nil && editor.past.count == 1)
+
+        paper.scroll(NSPoint(x: 125, y: 80))
+        let anchor = NSPoint(x: 207, y: 131)
+        var pointer = paper.convert(anchor, to: nil)
+        XCTAssertTrue(paper.visibleRect.contains(anchor))
+        XCTAssertTrue(host.hitTest(host.superview?.convert(pointer, from: nil) ?? pointer) === paper)
+
+        var checkAnchor = true
+        func send(_ phase: NSEvent.Phase, _ amount: CGFloat, _ level: Int,
+                  kind: NSEvent.EventType = .magnify, momentum: NSEvent.Phase = [], line: UInt = #line) {
+            let event = TrackpadEvent()
+            event.position = pointer
+            event.kind = kind
+            event.gesturePhase = phase
+            event.amount = amount
+            event.momentum = momentum
+            if kind == .magnify { paper.magnify(with: event) }
+            else { paper.scrollWheel(with: event) }
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(editor.zoom, level, line: line)
+            let size = NSSize(width: original.width * level, height: original.height * level)
+            XCTAssertEqual(paper.frame.size, size, line: line)
+            XCTAssertTrue(scroll.magnification == 1 && editor.zoomAnchor == nil, line: line)
+            if checkAnchor {
+                let p = paper.convert(pointer, from: nil)
+                let drift = max(abs(p.x / CGFloat(level) - anchor.x), abs(p.y / CGFloat(level) - anchor.y))
+                XCTAssertLessThanOrEqual(drift, 1, line: line)
+            }
+        }
+
+        // Accumulate small movements, reach both limits and reverse direction.
+        send(.began, 0, 1)
+        for level in [1, 1, 1, 2] { send(.changed, 0.05, level) }
+        for level in [4, 6, 8, 8] { send(.changed, 0.19, level) }
+        send(.ended, 0, 8)
+        send(.began, 0, 8)
+        for level in [6, 4, 2, 1, 1] { send(.changed, -0.19, level) }
+        send(.ended, 0, 1)
+
+        // Cancellation and lifting fingers discard any partial step.
+        send(.began, 0.14, 1)
+        send(.cancelled, 0.8, 1)
+        send(.began, 0.06, 1)
+        send(.ended, 0.9, 1)
+        send(.began, 0.20, 2)
+        send(.changed, 0.15, 2)
+        send(.changed, -0.20, 1)
+        send(.ended, 0, 1)
+        send(.began, 0.40, 4)
+        send(.changed, 0.90, 8)
+        send(.changed, -0.90, 1)
+        send(.ended, 0, 1)
+
+        // Release Command before momentum arrives. It must neither zoom nor pan.
+        send(.began, 12, 1, kind: .scrollWheel)
+        send(.changed, 24, 2, kind: .scrollWheel)
+        send(.ended, 0, 2, kind: .scrollWheel)
+        let beforeMomentum = paper.visibleRect
+        send([], -80, 2, kind: .scrollWheel, momentum: .began)
+        send([], -80, 2, kind: .scrollWheel, momentum: .ended)
+        XCTAssertEqual(paper.visibleRect, beforeMomentum)
+        send(.began, -16, 2, kind: .scrollWheel)
+        send(.changed, -16, 1, kind: .scrollWheel)
+        send(.ended, 0, 1, kind: .scrollWheel)
+
+        // Panning changes the anchor. At the corner, the viewport must stay on the paper.
+        checkAnchor = false
+        paper.scroll(NSPoint(x: 125, y: 80))
+        let beforePan = paper.visibleRect.origin
+        try panPaper(paper)
+        XCTAssertTrue(paper.visibleRect.origin != beforePan && editor.zoom == 1)
+        send(.began, 1.0, 8)
+        send(.ended, 0, 8)
+        paper.scroll(NSPoint(x: paper.bounds.maxX - 1, y: paper.bounds.maxY - 1))
+        let corner = NSPoint(x: paper.visibleRect.maxX - 25, y: paper.visibleRect.maxY - 25)
+        pointer = paper.convert(corner, to: nil)
+        send(.began, 0.50, 8)
+        send(.changed, -0.9, 1)
+        send(.ended, 0, 1)
+        let visible = paper.visibleRect
+        XCTAssertTrue(abs(visible.maxX - paper.bounds.maxX) <= 1 && abs(visible.maxY - paper.bounds.maxY) <= 1)
+
+        XCTAssertTrue(editor.image == edited && editor.revision == revision && editor.dirty)
+        XCTAssertTrue(editor.selection?.bounds == bounds && editor.selection?.content == edited && editor.tool == .select)
+        XCTAssertTrue(editor.past.count == 1 && !editor.canRedo)
+        editor.undo()
+        XCTAssertTrue(editor.image == original && !editor.dirty && editor.canRedo)
+        editor.redo()
+        XCTAssertTrue(editor.image == edited && editor.dirty && editor.canUndo && !editor.canRedo)
+    }
+
+    @MainActor private func panPaper(_ paper: Paper) throws {
+        let raw = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                                       wheelCount: 2, wheel1: -44, wheel2: -32, wheel3: 0))
+        raw.flags = []
+        paper.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: raw)))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.30))
     }
 }

@@ -9,8 +9,16 @@ Test the same revision on **Intel** and **Apple Silicon**. Run the commands belo
 Run the selection and trackpad checks against the same proposed changes in both isolated guests, including for documentation commits. Rebuild if the tested source changes. Record the version, architecture and results for each guest before committing.
 
 - Exercise both **Select** and **Free selection**. Run `EditorSelectionTests` and the graphical canvas tests. Check movement, duplication, mask boundaries, clearing, cancellation, undo and redo.
-- Replay the full trackpad simulation through the canvas responder chain. Cover 34 magnification events, eight precise scroll events and a two-axis pan. Check gradual and fast zoom, reversal, cancellation, 100% and 800% limits, pointer drift, canvas edges and momentum. Keep the selection and undo history intact. The original replay has 174 assertions.
+- Replay the full trackpad simulation through the canvas responder chain. Cover 34 magnification events, eight precise scroll events and a two-axis pan. Check gradual and fast zoom, reversal, cancellation, 100% and 800% limits, pointer drift, canvas edges and momentum. Keep the selection and undo history intact. The replay in `ViewTests.testTrackpadResponderReplay` runs 174 assertions.
 - Keep graphical events local to the test view. If either guest fails or is unavailable, resolve the issue before committing. A post-push run cannot replace these checks.
+
+In each isolated guest with a graphical session and Xcode, run the focused suites or the full graphical suite below. Confirm that no cases were skipped. These tests are also part of both native jobs on every push and release tag.
+
+```sh
+PAINT4MAC_UI_TESTS=1 swift test --filter 'EditorSelectionTests|ViewTests'
+```
+
+As a visual check, trace an L at 100% and 800%. The live line should stay open until release. Move the L by one arm, then Option-drag to duplicate it. Copy and paste over a different color with **Draw Opaque** on. The empty corner should keep the destination color. Start a new drag in that corner, then repeat with **Select** and verify that the same drag moves the rectangle.
 
 ## Automated checks
 

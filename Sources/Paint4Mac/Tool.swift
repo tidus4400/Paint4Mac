@@ -12,7 +12,8 @@ enum Tool: String, CaseIterable {
     var hasWidth: Bool { isShape || [.brush, .eraser, .line, .curve, .spray].contains(self) }
     var tip: String {
         switch self {
-        case .lasso, .select: return "Drag to select. Drag inside to move, or hold Option to copy."
+        case .lasso: return "Trace a shape and release to close it. Drag inside to move or Option-drag to copy."
+        case .select: return "Drag a rectangle. Drag inside to move or Option-drag to copy."
         case .eraser: return "Right-drag to replace only the foreground color."
         case .bucket: return "Click a region to fill it with the foreground or background."
         case .sample: return "Click to sample foreground. Right-click for background."

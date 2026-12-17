@@ -58,7 +58,7 @@ We sign release builds with Apple Developer ID. Apple has not yet notarized the 
 | --- | --- |
 | [Draw and paint](Documentation/UserGuide.md#drawing-tools) | Use a one-pixel pencil, four brush tips, an airbrush, an eraser, fills, lines, curves, shapes and text. |
 | [Work with color](Documentation/UserGuide.md#colors-and-palettes) | Pick colors from the canvas, edit 28 swatches, exchange Windows palettes and draw in black and white. |
-| [Edit a selection](Documentation/UserGuide.md#selections-and-pasting) | Select a rectangle or trace an outline. Move, duplicate, delete or export just that area. Undo or redo up to three edits. |
+| [Edit a selection](Documentation/UserGuide.md#selections-and-pasting) | Choose **Select** for a rectangle or **Free selection** to trace a shape. Move, duplicate, cut, paste or delete just the outlined pixels. Undo or redo up to three edits. |
 | [Resize and transform](Documentation/UserGuide.md#canvas-size-and-transforms) | Crop or extend the canvas. Flip, rotate, stretch, skew or invert the selection or the full image. |
 | [Inspect pixels](Documentation/UserGuide.md#zoom-and-navigation) | Zoom from 100% to 800%, show a thumbnail above 100% and turn on the pixel grid at 400% or higher. |
 | [Save and print](Documentation/UserGuide.md#files-and-printing) | Save PNG or BMP, convert PCX to either format, choose a BMP color depth and preview a print. |

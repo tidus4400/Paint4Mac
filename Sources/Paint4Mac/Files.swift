@@ -23,10 +23,18 @@ extension Bitmap {
         }
     }
 
-    init?(cg: CGImage) {
+    init?(cg: CGImage, preserveMask: Bool = false) {
         guard Bitmap.isValidSize(width: cg.width, height: cg.height) else { return nil }
-        self.init(width: cg.width, height: cg.height)
+        self.init(width: cg.width, height: cg.height, color: preserveMask ? 0 : .max)
         draw { $0.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height)) }
+        // Keep clear clipboard pixels outside the selection. As with opened files,
+        // composite partially transparent colors over white using premultiplied RGB.
+        if preserveMask {
+            for i in pixels.indices {
+                let alpha = pixels[i] >> 24
+                if alpha > 0 && alpha < 255 { pixels[i] += (255 - alpha) * 0x01010101 }
+            }
+        }
     }
 
     init?(file: URL) {
@@ -162,7 +170,11 @@ extension Editor {
     func paste(from pasteboard: NSPasteboard = .general) {
         guard let value = NSImage(pasteboard: pasteboard),
               let cg = value.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let bitmap = Bitmap(cg: cg) else { warn("Copy a bitmap before pasting."); return }
+              let bitmap = Bitmap(cg: cg, preserveMask: true) else { warn("Copy a bitmap before pasting."); return }
+        guard bitmap.pixels.contains(where: { $0 != 0 }) else {
+            warn("The clipboard image is fully transparent.")
+            return
+        }
         insert(bitmap)
     }
 

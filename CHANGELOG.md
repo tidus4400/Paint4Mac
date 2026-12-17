@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.1.6] - 2026-12-17
+
+### Fixed
+
+- Free selection now follows your pointer and outlines the selected pixels. Dragging in an empty corner starts a new selection. The rectangular Select tool still moves the whole rectangle.
+- Cutting or copying a free selection and pasting it in Paint4Mac preserves the shape, even with Draw Opaque enabled.
+
 ## [0.1.5] - 2026-12-17
 
 ### Changed
@@ -71,6 +78,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.6]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.6
 [0.1.5]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.5
 [0.1.4]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.4
 [0.1.3]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.3

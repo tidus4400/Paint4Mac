@@ -44,7 +44,11 @@ Choose **Image → Attributes… → Black and white** to convert the drawing. T
 
 ## Selections and pasting
 
-Choose **Select** or **Free selection**, then mark the area. A dashed outline shows the selection.
+Use **Select** to drag a rectangle from one corner to the opposite corner.
+
+With **Free selection**, hold the mouse button and trace around the pixels you want. The dashed line follows your pointer. Release to connect the last point to the first. The outline follows the selected pixels, including any bends in the shape.
+
+To move an L-shaped selection, grab either arm of the L. Dragging in the empty corner starts a new selection. Press Escape during a drag to cancel it.
 
 | Task | Action |
 | --- | --- |
@@ -54,6 +58,8 @@ Choose **Select** or **Free selection**, then mark the area. A dashed outline sh
 | Clear the selection | Press Delete or choose **Edit → Clear Selection**. |
 | Export just the selection | Choose **Edit → Copy To…** and save a new file. The original drawing stays open with its save status unchanged. |
 | Insert a file into the drawing | Choose **Edit → Paste From…**, then choose the file and click **Insert**. |
+
+When you copy or cut a free selection and paste it in Paint4Mac, pixels outside the outline stay untouched even with **Draw Opaque** on. **Copy To…** fills that space with the Paper color in the exported file.
 
 Pasted images start in the upper-left corner. Drag the selection into place. For an image larger than the canvas, **Enlarge** expands the drawing, **Keep Size** clips the parts outside it and **Cancel** leaves the drawing alone.
 

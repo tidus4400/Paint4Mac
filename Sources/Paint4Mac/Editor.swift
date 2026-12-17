@@ -19,9 +19,23 @@ enum EditorSheet: Identifiable {
 }
 
 struct Selection {
-    var content: Bitmap
+    let content: Bitmap
+    let hasMask: Bool
     var origin: PixelPoint
     var underlay: Bitmap
+
+    init(content: Bitmap, origin: PixelPoint, underlay: Bitmap) {
+        self.content = content
+        self.origin = origin
+        self.underlay = underlay
+        hasMask = content.pixels.contains(0)
+    }
+
+    func contains(_ point: PixelPoint) -> Bool {
+        // Out-of-bounds and masked pixels both read as zero. Paper is still selectable.
+        content[point.x - origin.x, point.y - origin.y] != 0
+    }
+
     var bounds: CGRect {
         CGRect(x: origin.x, y: origin.y, width: content.width, height: content.height)
     }
@@ -87,8 +101,10 @@ final class Editor: ObservableObject {
         sheet == nil && warning == nil && !isImporting && !isExportingPalette
     }
     @Published var cursor: PixelPoint?
-    @Published var selection: Selection?
-    @Published var marquee: CGRect?
+    // A trace can change shape while its bounding rectangle stays the same.
+    @Published var selection: Selection? { didSet { revision &+= 1 } }
+    @Published var marquee: CGRect? { didSet { revision &+= 1 } }
+    var lassoTrace: [PixelPoint] { tool == .lasso && marquee != nil ? points : [] }
     private struct Snapshot {
         let bitmap: Bitmap
         let monochrome: Bool
@@ -234,9 +250,9 @@ final class Editor: ObservableObject {
     func transform(_ operation: (Bitmap) -> Bitmap) {
         completeGesture()
         let old = image
-        if var selected = selection {
-            selected.content = operation(selected.content)
-            selection = selected
+        if let selected = selection {
+            selection = Selection(content: operation(selected.content), origin: selected.origin,
+                                  underlay: selected.underlay)
             renderSelection()
         } else {
             image = operation(image)
@@ -320,7 +336,7 @@ final class Editor: ObservableObject {
             paper = right ? foreground : background
             secondary = right
         }
-        if var sel = selection, sel.bounds.contains(CGPoint(x: p.x, y: p.y)) {
+        if var sel = selection, sel.contains(p) {
             before = image
             movingFrom = sel.origin
             if option {
@@ -393,7 +409,10 @@ final class Editor: ObservableObject {
         switch tool {
         case .select, .lasso:
             if tool == .lasso && p != points.last { points.append(p) }
-            marquee = bounds(of: tool == .lasso ? points : [start, p])
+            // Only the freehand trace retains earlier extrema as the pointer returns.
+            let initial = CGRect(x: start.x, y: start.y, width: 1, height: 1)
+            let area = tool == .lasso ? (marquee ?? initial) : initial
+            marquee = area.union(CGRect(x: p.x, y: p.y, width: 1, height: 1))
         case .pencil, .brush:
             image.line(last, p, color: ink, size: tool == .pencil ? 1 : brush, tip: tool == .pencil ? .round : brushTip)
         case .eraser:
@@ -415,12 +434,6 @@ final class Editor: ObservableObject {
         default: break
         }
         last = p
-    }
-
-    private func bounds(of vertices: [PixelPoint]) -> CGRect {
-        let xs = vertices.map(\.x), ys = vertices.map(\.y)
-        let x = xs.min() ?? 0, y = ys.min() ?? 0
-        return CGRect(x: x, y: y, width: (xs.max() ?? 0) - x + 1, height: (ys.max() ?? 0) - y + 1)
     }
 
     func up(_ p: PixelPoint, shift: Bool) {

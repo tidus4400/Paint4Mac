@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import PaintCore
 @testable import Paint4Mac
@@ -95,6 +96,165 @@ final class EditorSelectionTests: XCTestCase {
         XCTAssertEqual(e.image[0, 0], red)
         e.undo()
         XCTAssertEqual(e.image, original)
+    }
+
+    /// The red square makes excluded pixels visible. Blue is paper and white is ordinary ink.
+    private func selectionCanvas() -> Editor {
+        let e = Editor()
+        var source = Bitmap(width: 18, height: 10, color: green)
+        for y in 1...7 {
+            for x in 1...7 { source[x, y] = red }
+        }
+        source[2, 2] = blue
+        source[3, 1] = white
+        e.reset(source)
+        e.background = blue
+        e.opaque = true
+        return e
+    }
+
+    private func selectL(in e: Editor) {
+        e.choose(.lasso)
+        e.down(.init(1, 1), right: false, option: false, clicks: 1)
+        e.drag(.init(7, 1), shift: false)
+        e.drag(.init(7, 3), shift: false)
+        e.drag(.init(3, 3), shift: false)
+        e.drag(.init(3, 7), shift: false)
+        e.up(.init(1, 7), shift: false) // Release supplies the last vertex and closes the left edge.
+    }
+
+    func testDragInLassoNotchStartsNewSelectionWithoutMovingPixels() throws {
+        let e = selectionCanvas()
+        let original = e.image
+        selectL(in: e)
+        let mask = try XCTUnwrap(e.selection).content
+        XCTAssertEqual(mask[5, 5], 0)
+        XCTAssertEqual(mask[0, 5], red)
+        e.down(.init(6, 6), right: false, option: false, clicks: 1)
+        e.drag(.init(9, 6), shift: false)
+        e.up(.init(6, 9), shift: false)
+        XCTAssertEqual(e.selection?.bounds, CGRect(x: 6, y: 6, width: 4, height: 4))
+        XCTAssertEqual(e.image, original)
+        XCTAssertTrue(e.past.isEmpty)
+    }
+
+    func testSameDragInsideRectangleMovesEntireSquare() {
+        let e = selectionCanvas()
+        let original = e.image
+        e.choose(.select)
+        e.stroke(from: .init(1, 1), to: .init(7, 7))
+        e.down(.init(6, 6), right: false, option: false, clicks: 1)
+        e.drag(.init(9, 6), shift: false)
+        e.up(.init(6, 9), shift: false)
+        XCTAssertEqual(e.selection?.bounds, CGRect(x: 1, y: 4, width: 7, height: 7))
+        XCTAssertEqual(e.image[1, 1], blue)
+        XCTAssertEqual(e.image[3, 4], white)
+        XCTAssertEqual(e.image[6, 9], red)
+        XCTAssertEqual(e.image[9, 6], green)
+        XCTAssertEqual(e.past, [original])
+    }
+
+    func testLassoMoveAndOptionCopyRespectMaskAndPaperInBothModes() {
+        for opaque in [false, true] {
+            for duplicate in [false, true] {
+                let e = selectionCanvas()
+                e.opaque = opaque
+                let original = e.image
+                selectL(in: e)
+                e.down(.init(2, 5), right: false, option: duplicate, clicks: 1)
+                e.drag(.init(6, 4), shift: false)
+                e.up(.init(11, 5), shift: false)
+                var expected = original
+                for y in 1...7 {
+                    for x in 1...7 where x <= 3 || y <= 3 {
+                        if !duplicate { expected[x, y] = blue }
+                        if opaque || original[x, y] != blue { expected[x + 9, y] = original[x, y] }
+                    }
+                }
+                XCTAssertEqual(e.selection?.origin, PixelPoint(10, 1))
+                XCTAssertEqual(e.image, expected, "opaque \(opaque), duplicate \(duplicate)")
+                XCTAssertEqual(e.past, [original])
+                e.undo()
+                XCTAssertEqual(e.image, original)
+                e.redo()
+                XCTAssertEqual(e.image, expected)
+            }
+        }
+    }
+
+    func testFlippedLassoMovesFromNewArmAndClearsToOriginalUnderlay() {
+        let e = selectionCanvas()
+        selectL(in: e)
+        e.transform { $0.flipped(horizontal: true) }
+        let flipped = e.image
+        XCTAssertEqual(flipped[2, 6], blue)
+        e.stroke(from: .init(6, 6), to: .init(15, 6))
+        let moved = e.image
+        XCTAssertEqual(moved[6, 6], red)
+        XCTAssertEqual(moved[15, 6], red)
+        XCTAssertEqual(moved[11, 6], green)
+        e.clear()
+        XCTAssertEqual(e.image[15, 6], green)
+        XCTAssertEqual(e.image[6, 6], red)
+        XCTAssertEqual(e.image[2, 6], blue)
+        e.undo()
+        XCTAssertEqual(e.image, moved)
+        e.undo()
+        XCTAssertEqual(e.image, flipped)
+    }
+
+    func testEmptyClipboardMaskPreservesCurrentSelection() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.writeObjects([Bitmap(width: 4, height: 4, color: 0).nsImage]))
+        let e = selectionCanvas()
+        selectL(in: e)
+        let before = try XCTUnwrap(e.selection)
+        let original = e.image
+        e.paste(from: board)
+        XCTAssertNotNil(e.warning)
+        XCTAssertEqual(e.selection?.content, before.content)
+        XCTAssertEqual(e.image, original)
+        XCTAssertTrue(e.past.isEmpty)
+    }
+
+    func testOnlyFullyClearClipboardPixelsAreMasked() throws {
+        var source = Bitmap(width: 3, height: 1, color: 0)
+        source[1, 0] = 0x80800000 // Premultiplied red at half opacity.
+        source[2, 0] = white
+        let image = source.cgImage
+        let flattened = try XCTUnwrap(Bitmap(cg: image))
+        let masked = try XCTUnwrap(Bitmap(cg: image, preserveMask: true))
+        XCTAssertEqual(flattened.pixels, [white, 0xffff7f7f, white])
+        XCTAssertEqual(masked.pixels, [0, flattened[1, 0], white])
+    }
+
+    func testLassoCutAndPastePreserveMaskOverColorEvenInOpaqueMode() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let e = selectionCanvas()
+        let original = e.image
+        selectL(in: e)
+        let mask = try XCTUnwrap(e.selection).content
+        e.copy(cut: true, to: board)
+        XCTAssertEqual(e.image[2, 6], blue)
+        XCTAssertEqual(e.image[6, 6], red)
+        e.undo()
+        XCTAssertEqual(e.image, original)
+
+        let destination = Editor()
+        let blank = Bitmap(width: 10, height: 10, color: green)
+        destination.reset(blank)
+        destination.background = blue
+        destination.opaque = true
+        destination.paste(from: board)
+        XCTAssertEqual(destination.selection?.content, mask)
+        XCTAssertEqual(destination.image[5, 5], green)
+        XCTAssertEqual(destination.image[1, 5], red)
+        XCTAssertEqual(destination.image[1, 1], blue)
+        XCTAssertEqual(destination.image[2, 0], white)
+        destination.undo()
+        XCTAssertEqual(destination.image, blank)
     }
 
     func testSelectionRotationDoesNotRotateCanvasAndSwitchingToolsCommits() {

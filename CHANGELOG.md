@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.5] - 2026-12-17
+
 ### Changed
 
 - Open drawings and export palettes with SwiftUI file panels. Save As keeps the four BMP color depths, and the paste sheet lets you enlarge the canvas, clip the image or cancel without changing the drawing.
@@ -69,6 +71,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.5]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.5
 [0.1.4]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.4
 [0.1.3]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.3
 [0.1.2]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.2

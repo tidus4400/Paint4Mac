@@ -29,6 +29,8 @@ Scripts/release-notes.py
 git diff --check
 ```
 
+Before every commit, including documentation changes, run the selection tests for both tools and the full trackpad simulation in the isolated Intel Big Sur and Apple Silicon VMs. Test the exact changes to be committed. Require both guests to pass. Follow [Testing.md](Documentation/Testing.md#before-every-commit) and report the two results separately.
+
 Always test both versions of each app change. Run the Swift suite, graphical checks and packaged Finder tests on Intel (`x86_64`) and Apple Silicon (`arm64`) using the same revision. When testing locally in a VM, exercise the change in both guests. Report results for each architecture separately.
 
 `Scripts/build.sh` compiles both bundles and verifies signatures and architectures. Pass `Intel` or `AppleSilicon` for a targeted rebuild while iterating. SwiftPM runs the unit tests. The packaging script invokes `swiftc` directly, so check both build paths when changing sources, resources or dependencies.

@@ -4,6 +4,14 @@
 
 Test the same revision on **Intel** and **Apple Silicon**. Run the commands below from the repository root with Xcode selected. Keep app launches and graphical tests inside isolated macOS guests or disposable CI runners.
 
+## Before every commit
+
+Run the selection and trackpad checks against the same proposed changes in both isolated guests, including for documentation commits. Rebuild if the tested source changes. Record the version, architecture and results for each guest before committing.
+
+- Exercise both **Select** and **Free selection**. Run `EditorSelectionTests` and the graphical canvas tests. Check movement, duplication, mask boundaries, clearing, cancellation, undo and redo.
+- Replay the full trackpad simulation through the canvas responder chain. Cover 34 magnification events, eight precise scroll events and a two-axis pan. Check gradual and fast zoom, reversal, cancellation, 100% and 800% limits, pointer drift, canvas edges and momentum. Keep the selection and undo history intact. The original replay has 174 assertions.
+- Keep graphical events local to the test view. If either guest fails or is unavailable, resolve the issue before committing. A post-push run cannot replace these checks.
+
 ## Automated checks
 
 For the noninteractive Swift tests and release checks, run

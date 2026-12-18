@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Curve now connects two separate endpoint clicks and keeps both bends available. Turn off **Click endpoints** to start a loop with one click, as in Windows 95 Paint.
+- Curve always connects two separate endpoint clicks and keeps both bends available.
 - Curve now bends farther on the first drag, uses square ends at wider settings and drops an unfinished preview when you change tools.
 - Line, Pencil, Brush and Eraser follow the measured Windows 95 pixel edges more closely. Brush starts at 4 px and Airbrush starts with a 4 px radius.
 - Rectangle, Ellipse and Rounded rectangle stop at the dragged boundary. Solid shapes use Paper. Polygon starts with a dragged edge and stays open until you close it.

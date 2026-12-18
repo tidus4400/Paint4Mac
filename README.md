@@ -70,7 +70,7 @@ We sign release builds with Apple Developer ID. Apple has not yet notarized the 
 3. Choose **Text**, drag a box for the words, type a caption and press **⌘Return** to insert it. Use **⌘Z** to undo.
 4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format.
 
-With **Curve**, click the start and end pixels separately or drag between them. Then click or drag twice to bend the line. Turn off **Click endpoints** for the [original Windows 95 loop gesture](Documentation/Behavior.md#curve-clicks-and-drags).
+With **Curve**, click the start and end pixels separately or drag between them. Then click or drag twice to bend the line.
 
 **Opening a transparent PNG?** Paint4Mac places the image on a white background. Use **Save As…** with a new filename to preserve the original transparency.
 

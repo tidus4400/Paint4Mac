@@ -168,10 +168,6 @@ struct Workspace: View {
             Picker("Fill", selection: $editor.fill) {
                 ForEach(FillMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.labelsHidden().frame(width: 135)
-        } else if editor.tool == .curve {
-            Toggle("Click endpoints", isOn: $editor.clickCurveEndpoints)
-                .disabled(editor.drawingCurve)
-                .help("Turn off to start a loop with one click, as in Windows 95 Paint.")
         } else if editor.tool == .brush {
             Picker("Tip", selection: $editor.brushTip) {
                 Text("Round").tag(BrushTip.round)

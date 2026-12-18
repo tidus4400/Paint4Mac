@@ -77,7 +77,6 @@ final class Editor: ObservableObject {
     @Published var fill: FillMode = .outline
     @Published var brushTip: BrushTip = .round
     @Published var stroke = 1
-    @Published var clickCurveEndpoints = true
     @Published var brush = 4
     @Published var eraser = 8
     @Published var radius = 4
@@ -148,12 +147,8 @@ final class Editor: ObservableObject {
         var firstBend: PixelPoint?
     }
     @Published private var curve: CurveDraft?
-    var drawingCurve: Bool { curve != nil }
     var toolTip: String {
-        guard tool == .curve else { return tool.tip }
-        guard let curve else {
-            return clickCurveEndpoints ? "Click both endpoints or drag a line, then bend it twice." : tool.tip
-        }
+        guard tool == .curve, let curve else { return tool.tip }
         if curve.end == nil && curve.input == .clicked { return "Click the other endpoint. Esc cancels." }
         if curve.end != nil {
             return curve.firstBend == nil ? "Click or drag the first bend. Esc cancels."
@@ -535,7 +530,7 @@ final class Editor: ObservableObject {
                 if draft.input == .clicked { result[end.x, end.y] = ink }
             } else {
                 if draft.input == .pressed && p != draft.start { curve?.input = .dragged }
-                let anchor = draft.input == .pressed && p == draft.start && clickCurveEndpoints
+                let anchor = draft.input == .pressed && p == draft.start
                 result.line(draft.start, p, color: ink, size: stroke, tip: .square,
                             includeEnd: anchor || draft.input == .clicked)
             }
@@ -574,7 +569,7 @@ final class Editor: ObservableObject {
         if tool == .curve, let draft = curve {
             // Only a stationary first click waits for another endpoint.
             // A drag back to its origin deliberately starts a closed loop.
-            if draft.end == nil && draft.input == .pressed && clickCurveEndpoints {
+            if draft.input == .pressed {
                 curve?.input = .clicked
                 return
             }

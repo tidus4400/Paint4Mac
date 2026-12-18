@@ -89,6 +89,6 @@ At 1×, press and release without moving or pausing. Use 12 fresh spots, 40 pixe
 
 ### Mac adaptations and limits
 
-Paint4Mac defaults to **Click endpoints** for Curve. Two separate clicks at (10,30) and (70,30) cover x = 10–70 inclusive and leave both bends available. The clicked endpoints stay painted. Dragging uses the Windows pen, including its omission of the last pixel at width one. Dragging away and back to the start creates a loop in either mode. Turn off **Click endpoints** to reproduce the stationary Windows click sequence above.
+In Paint4Mac, two separate Curve clicks at (10,30) and (70,30) cover x = 10–70 inclusive and leave both bends available. The clicked endpoints stay painted. Dragging uses the Windows pen, including its omission of the last pixel at width one. Dragging away and back to the start creates a loop.
 
 Paint4Mac edits text on the canvas and keeps the Mac text sheet on Option-click. The 8 pt starting size maps to 11 px at 96 pixels per inch. Font rendering uses installed Mac fonts, with Helvetica as a fallback if Arial is unavailable. The Airbrush models each tap as ten draws with replacement and repeats about 18 times per second while held. Those are inferences from the measurements. The Mac app retains extra drawing sizes, trackpad gestures, keyboard zoom, Option-drag duplication and its own interface. These observations cover specific gestures. They do not establish matching glyph pixels, a shared random spray sequence or every possible drawing.

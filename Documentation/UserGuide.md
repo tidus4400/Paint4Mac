@@ -29,7 +29,7 @@ Click a tool to see its options in the top bar. Use **View** to show a hidden to
 | Free selection | Trace around the part of the image you want to keep. Release to close the outline. |
 | Magnifier | Click a point to switch between 100% and the last enlargement, initially 400%. Either button works. Use the Magnifier buttons for 1×, 2×, 6× or 8×. Each action restores your previous tool. |
 
-**Click endpoints** is on by default for Curve. The first click marks the start. The second draws a line through both clicked pixels. The status bar shows which step comes next. To draw a loop, drag away and back to the start before releasing. For the original Windows 95 gesture, turn off **Click endpoints** before starting. A single click then starts a loop, so drag to set distinct endpoints.
+With **Curve**, the first click marks the start. The second draws a line through both clicked pixels. The status bar shows which step comes next. To draw a loop, drag away and back to the start before releasing.
 
 For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with Paper, the background color. Right-drag swaps the two colors. For rectangles and ellipses, the larger x and y coordinates sit just outside the shape.
 

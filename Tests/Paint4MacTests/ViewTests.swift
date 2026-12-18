@@ -157,7 +157,7 @@ final class ViewTests: XCTestCase {
 
             // A pair of clicks sends two press/release pairs and no drag events.
             try click(10, 30)
-            XCTAssertTrue(editor.drawingCurve)
+            XCTAssertEqual(editor.image[10, 30], editor.foreground)
             paper.mouseMoved(with: try event(.mouseMoved, 60, 10))
             try click(70, 30)
             XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 61)
@@ -169,18 +169,21 @@ final class ViewTests: XCTestCase {
             XCTAssertEqual(editor.image[60, 39], editor.foreground)
             XCTAssertEqual(editor.image[70, 30], editor.foreground)
             XCTAssertEqual(editor.past, [blank])
-            XCTAssertFalse(editor.drawingCurve)
+            XCTAssertEqual(editor.toolTip, Tool.curve.tip)
             editor.undo()
             XCTAssertEqual(editor.image, blank)
 
-            editor.clickCurveEndpoints = false
-            try click(10, 30)
+            // Deliberately return to the start while holding the button to draw a loop.
+            paper.mouseDown(with: try event(.leftMouseDown, 10, 30))
+            paper.mouseDragged(with: try event(.leftMouseDragged, 70, 30))
+            paper.mouseUp(with: try event(.leftMouseUp, 10, 30))
+            XCTAssertEqual(editor.image, blank)
             try click(70, 30)
             XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 46)
             XCTAssertEqual(editor.image[55, 30], editor.foreground)
             XCTAssertEqual(editor.image[56, 30], editor.background)
             try click(40, 2)
-            XCTAssertFalse(editor.drawingCurve)
+            XCTAssertEqual(editor.past, [blank])
             XCTAssertEqual(editor.image.pixels.filter { $0 == editor.foreground }.count, 71)
             editor.undo()
             XCTAssertEqual(editor.image, blank)

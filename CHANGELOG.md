@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.7] - 2026-12-18
+
 ### Added
 
 - Both selection tools now have resize handles and a right-click menu. Shift-drag to leave a trail of copies.
@@ -100,6 +102,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.7]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.7
 [0.1.6]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.6
 [0.1.5]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.5
 [0.1.4]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.4

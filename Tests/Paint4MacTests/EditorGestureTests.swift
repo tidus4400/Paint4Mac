@@ -190,7 +190,8 @@ final class EditorGestureTests: XCTestCase {
         }
         let e = canvas(.rectangle)
         e.stroke(from: .init(2, 2), to: .init(8, 4), shift: true)
-        XCTAssertEqual(e.image[5, 7], red)
+        XCTAssertEqual(e.image[3, 3], red)
+        XCTAssertEqual(e.image[5, 7], white)
         XCTAssertEqual(e.image[5, 8], white)
         XCTAssertEqual(e.image[5, 4], white)
     }

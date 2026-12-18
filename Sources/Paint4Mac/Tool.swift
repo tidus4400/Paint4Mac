@@ -16,14 +16,15 @@ enum Tool: String, CaseIterable {
         case .select: return "Drag a rectangle. Drag inside to move or Option-drag to copy."
         case .eraser: return "Right-drag to replace only the foreground color."
         case .bucket: return "Click a region to fill it with the foreground or background."
-        case .sample: return "Click to sample foreground. Right-click for background."
+        case .sample: return "Drag to preview a color. Release to set Ink, or right-drag to set Paper."
         case .zoom: return "Click to switch between actual size and the last magnifier setting."
         case .spray: return "Hold to spray at the pointer."
         case .text: return "Click or drag a text box. Option-click for the text sheet."
         case .polygon: return "Drag the first edge, then click each corner. Return to the start or double-click to close."
         case .curve: return "Click both endpoints or drag a line, then bend it twice."
         case .line, .rectangle, .ellipse, .rounded: return "Hold Shift to constrain. Right-drag swaps colors."
-        case .brush, .pencil: return "Drag to draw. Right-drag uses the background."
+        case .brush: return "Drag to draw. Right-drag uses the background."
+        case .pencil: return "Drag to draw. Hold Shift to lock direction. Right-drag uses the background."
         }
     }
 }
@@ -51,9 +52,34 @@ extension PixelPoint {
     func offset(_ dx: Int, _ dy: Int) -> PixelPoint { PixelPoint(x + dx, y + dy) }
     func constrained(from a: PixelPoint, line: Bool) -> PixelPoint {
         let dx = x - a.x, dy = y - a.y
-        if line && abs(dx) * 2 < abs(dy) { return PixelPoint(a.x, y) }
-        if line && abs(dy) * 2 < abs(dx) { return PixelPoint(x, a.y) }
-        let d = max(abs(dx), abs(dy))
+        // The measured Line boundary includes (500,207) on the diagonal.
+        if line && abs(dx) * 1000 < abs(dy) * 414 { return PixelPoint(a.x, y) }
+        if line && abs(dy) * 1000 < abs(dx) * 414 { return PixelPoint(x, a.y) }
+        let d = line ? (abs(dx) + abs(dy)) / 2 : min(abs(dx), abs(dy))
         return a.offset(dx < 0 ? -d : d, dy < 0 ? -d : d)
+    }
+}
+
+/// The first motion with Shift held locks the pencil until a freehand move.
+enum PencilDirection {
+    case horizontal, vertical, diagonal(slope: Int)
+
+    init?(from start: PixelPoint, to end: PixelPoint) {
+        guard start != end else { return nil }
+        if start.y == end.y { self = .horizontal }
+        else if start.x == end.x { self = .vertical }
+        else { self = .diagonal(slope: (end.x - start.x).signum() * (end.y - start.y).signum()) }
+    }
+
+    func advance(from last: PixelPoint, toward p: PixelPoint) -> PixelPoint {
+        switch self {
+        case .horizontal: return .init(p.x, last.y)
+        case .vertical: return .init(last.x, p.y)
+        case let .diagonal(slope):
+            let dx = p.x - last.x, dy = (p.y - last.y) * slope
+            // In the mixed quadrants the reference advances toward increasing x.
+            let step = min(abs(dx), abs(dy)) * (dx < 0 && dy < 0 ? -1 : 1)
+            return last.offset(step, slope * step)
+        }
     }
 }

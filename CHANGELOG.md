@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Both selection tools now have resize handles and a right-click menu. Shift-drag to leave a trail of copies.
+
 ### Fixed
 
+- Pick color previews the color under the pointer and samples it on release. Changing Paper or Draw Opaque updates a floating selection immediately.
+- Shift locks Pencil strokes and corrects the angle and length of Line and Polygon edges. Shift-dragged squares and circles fit the shorter side of the drag.
+- Polygon ignores tiny starting drags, includes the last corner when closing near the start and follows the mouse button used for each corner.
+- Pressing the other mouse button during a stroke cancels it without using an undo step.
 - Curve always connects two separate endpoint clicks and keeps both bends available.
 - Curve now bends farther on the first drag, uses square ends at wider settings and drops an unfinished preview when you change tools.
 - Line, Pencil, Brush and Eraser follow the measured Windows 95 pixel edges more closely. Brush starts at 4 px and Airbrush starts with a 4 px radius.

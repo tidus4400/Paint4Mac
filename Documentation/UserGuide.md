@@ -12,24 +12,26 @@ Click a tool to see its options in the top bar. Use **View** to show a hidden to
 
 | Tool | How to use it |
 | --- | --- |
-| Pencil | Drag to draw a one-pixel line. |
+| Pencil | Drag to draw a one-pixel line. With Shift held, the first movement locks the stroke horizontally, vertically or diagonally. |
 | Brush | Choose a size and a Round, Square, Slash or Backslash tip, then drag. |
 | Airbrush | Choose a radius. The small, medium and large reference sprays use 4, 8 and 12 px. Hold the button down to build up color or drag to spread it. |
 | Eraser | Drag to paint with the background color. Right-drag to replace only pixels that match the foreground color. |
 | Fill | Click inside a closed outline to fill the connected area of matching color. If the color escapes, undo and check for a gap. |
-| Pick color | Click to use a pixel’s color as the foreground, or right-click to use it as the background. Paint4Mac returns to your previous tool. |
+| Pick color | Click to set Ink or right-click to set Paper. Drag to preview the color and release on the pixel you want. Paint4Mac returns to your previous tool. |
 | Line | Drag between the endpoints. Hold Shift to constrain the direction. |
 | Curve | Click once at each endpoint or drag a straight line. Click or drag once for each of the two bends. Escape or switching tools before the second bend discards the preview. |
 | Rectangle | Drag between opposite corners. Hold Shift for a square. |
 | Rounded rectangle | Drag to draw a box with rounded corners. Hold Shift for equal sides. |
 | Ellipse | Drag to set the bounding box. Hold Shift for a circle. |
-| Polygon | Drag the first edge, then click each corner. Double-click the last corner or return to the start to close the shape. |
+| Polygon | Drag the first edge at least three pixels along one axis, then click each corner. Shift constrains each edge. Switching mouse buttons between corners swaps the colors of the whole shape. Double-click the last corner or return to the start to close it. |
 | Text | Click or drag a box and type on the canvas. Click outside it, switch tools or press **⌘Return** to insert the text. Escape cancels. |
 | Select | Drag a rectangle around an area. |
 | Free selection | Trace around the part of the image you want to keep. Release to close the outline. |
 | Magnifier | Click a point to switch between 100% and the last enlargement, initially 400%. Either button works. Use the Magnifier buttons for 1×, 2×, 6× or 8×. Each action restores your previous tool. |
 
 With **Curve**, the first click marks the start. The second draws a line through both clicked pixels. The status bar shows which step comes next. To draw a loop, drag away and back to the start before releasing.
+
+While drawing, press the other mouse button or Escape before releasing to cancel the gesture. Shift constrains straight lines to 45° increments. For squares and circles, Shift uses the shorter side of the drag.
 
 For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with Paper, the background color. Right-drag swaps the two colors. For rectangles and ellipses, the larger x and y coordinates sit just outside the shape.
 
@@ -55,6 +57,9 @@ To move an L-shaped selection, grab either arm of the L. Dragging in the empty c
 | Task | Action |
 | --- | --- |
 | Move | Drag inside the selection. |
+| Resize | Drag an outside handle. Side handles change one dimension. Corner handles change both. |
+| Stamp copies | Shift-drag inside the selection. Each pointer movement leaves a copy behind. |
+| Show editing commands | Right-click or Control-click the selection. |
 | Duplicate | Hold Option as you start dragging inside the selection. |
 | Keep the placement | Press Return to finish the selection. |
 | Clear the selection | Press Delete or choose **Edit → Clear Selection**. |
@@ -67,7 +72,7 @@ Pasted images start in the upper-left corner. Drag the selection into place. For
 
 ### Keep or skip the background
 
-By default, moving or pasting a selection skips pixels matching **Paper**. To copy a drawing on a white background onto a colored area, set Paper to white and leave **Image → Draw Opaque** off. To include the white pixels, turn it on before moving or pasting. The setting also adds a background behind inserted text.
+By default, moving or pasting a selection skips pixels matching **Paper**. To copy a drawing on a white background onto a colored area, set Paper to white and leave **Image → Draw Opaque** off. To include the white pixels, turn it on. You can change either setting while the selection is still active and see the result immediately. Draw Opaque also adds a background behind inserted text.
 
 ## Canvas size and transforms
 

@@ -23,11 +23,15 @@ struct Selection {
     let hasMask: Bool
     var origin: PixelPoint
     var underlay: Bitmap
+    // Until the first move, changing Paper also changes what will be exposed.
+    var lifted: Bool
+    var hasUndoStep = false
 
-    init(content: Bitmap, origin: PixelPoint, underlay: Bitmap) {
+    init(content: Bitmap, origin: PixelPoint, underlay: Bitmap, lifted: Bool = true) {
         self.content = content
         self.origin = origin
         self.underlay = underlay
+        self.lifted = lifted
         hasMask = content.pixels.contains(0)
     }
 
@@ -66,14 +70,19 @@ final class Editor: ObservableObject {
     private var colorDepth: BMPDepth = .trueColor
     @Published var tool: Tool = .pencil
     @Published var foreground: UInt32 = 0xff000000
-    @Published var background: UInt32 = 0xffffffff
+    @Published var background: UInt32 = 0xffffffff {
+        didSet { if background != oldValue { updateSelectionColors() } }
+    }
+    @Published private(set) var samplePreview: UInt32?
     @Published var palette: [UInt32] = [
         0xff000000, 0xff808080, 0xff800000, 0xff808000, 0xff008000, 0xff008080, 0xff000080,
         0xff800080, 0xff808040, 0xff004040, 0xff0080ff, 0xff004080, 0xff4000ff, 0xff804000,
         0xffffffff, 0xffc0c0c0, 0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff,
         0xffff00ff, 0xffffff80, 0xff00ff80, 0xff80ffff, 0xff8080ff, 0xffff0080, 0xffff8040
     ]
-    @Published var opaque = false
+    @Published var opaque = false {
+        didSet { if opaque != oldValue && selection?.lifted == true { updateSelectionColors() } }
+    }
     @Published var fill: FillMode = .outline
     @Published var brushTip: BrushTip = .round
     @Published var stroke = 1
@@ -135,6 +144,9 @@ final class Editor: ObservableObject {
     private var before: Bitmap?
     private var start = PixelPoint(0, 0)
     private var last = PixelPoint(0, 0)
+    private var lastPointer = PixelPoint(0, 0)
+    private var pencilDirection: PencilDirection?
+    private(set) var hasActiveGesture = false
     private var ink: UInt32 = 0
     private var paper: UInt32 = 0
     private var secondary = false
@@ -157,6 +169,7 @@ final class Editor: ObservableObject {
         return "Release at the other endpoint. Esc cancels."
     }
     private var movingFrom: PixelPoint?
+    private var resizeHandle: (horizontal: Int, vertical: Int)?
     private var timer: Timer?
     private var previousTool: Tool = .pencil
     private var magnification = 4
@@ -191,7 +204,7 @@ final class Editor: ObservableObject {
         if tool == .curve && before != nil {
             cancel()
         } else {
-            if tool == .polygon && points.count >= 3 { previewPolygon(points, closed: true) }
+            if tool == .polygon && points.count >= 2 { previewPolygon(points, closed: true) }
             finish()
         }
         if tool != .sample && tool != .zoom { previousTool = tool }
@@ -238,12 +251,17 @@ final class Editor: ObservableObject {
     func record(_ original: Bitmap, previousMode: Bool? = nil) {
         let mode = previousMode ?? monochrome
         guard image != original || mode != monochrome else { return }
+        if selection != nil { selection?.hasUndoStep = true }
         history.append(Snapshot(bitmap: original, monochrome: mode))
         if history.count > 3 { history.removeFirst() }
         redoStack.removeAll()
     }
 
     private func completeGesture() {
+        hasActiveGesture = false
+        if samplePreview != nil { samplePreview = nil }
+        pencilDirection = nil
+        resizeHandle = nil
         timer?.invalidate()
         timer = nil
         if let before { record(before) }
@@ -302,7 +320,8 @@ final class Editor: ObservableObject {
         guard textDraft == nil else { return }
         choose(.select)
         selection = Selection(content: image, origin: PixelPoint(0, 0),
-                              underlay: Bitmap(width: image.width, height: image.height, color: background))
+                              underlay: Bitmap(width: image.width, height: image.height, color: background),
+                              lifted: false)
     }
 
     func clear() {
@@ -318,6 +337,47 @@ final class Editor: ObservableObject {
         var result = selected.underlay
         result.paste(selected.content, at: selected.origin, transparent: opaque ? nil : background)
         image = result
+    }
+
+    private func updateSelectionColors() {
+        guard let selected = selection else { return }
+        if !selected.lifted {
+            var underlay = image
+            for y in 0..<selected.content.height {
+                for x in 0..<selected.content.width where selected.content[x, y] != 0 {
+                    underlay[selected.origin.x + x, selected.origin.y + y] = background
+                }
+            }
+            selection?.underlay = underlay
+            return
+        }
+        let old = image
+        renderSelection()
+        // A transparent paste can become visible for the first time here.
+        if !selected.hasUndoStep && before == nil { record(old) }
+    }
+
+    func beginSelectionResize(at p: PixelPoint, horizontal: Int, vertical: Int) {
+        guard tool.isSelection, selection != nil, !hasActiveGesture else { return }
+        start = p
+        lastPointer = p
+        hasActiveGesture = true
+        secondary = false
+        before = image
+        resizeHandle = (horizontal, vertical)
+    }
+
+    private func previewResize(_ p: PixelPoint, horizontal: Int, vertical: Int) {
+        guard let s = selection else { return }
+        if p == start { marquee = nil; return }
+        let x = s.origin.x, y = s.origin.y
+        let right = x + s.content.width, bottom = y + s.content.height
+        let left = horizontal < 0 ? min(right - 1, p.x) : x
+        let top = vertical < 0 ? min(bottom - 1, p.y) : y
+        let width = (horizontal > 0 ? max(x + 1, p.x) : right) - left
+        let height = (vertical > 0 ? max(y + 1, p.y) : bottom) - top
+        guard Bitmap.isValidSize(width: width, height: height) else { marquee = nil; return }
+        marquee = CGRect(x: left, y: top, width: width, height: height)
     }
 
     func insert(_ bitmap: Bitmap) {
@@ -375,7 +435,11 @@ final class Editor: ObservableObject {
         PixelPoint(max(0, min(p.x, image.width - 1)), max(0, min(p.y, image.height - 1)))
     }
 
-    func down(_ p: PixelPoint, right: Bool, option: Bool, clicks: Int) {
+    func down(_ p: PixelPoint, right: Bool, option: Bool, clicks: Int, shift: Bool = false) {
+        if hasActiveGesture {
+            if right != secondary { cancel() }
+            return
+        }
         guard p == clipped(p) else { return }
         if textDraft != nil {
             commitText()
@@ -383,16 +447,19 @@ final class Editor: ObservableObject {
         }
         start = p
         last = p
-        if before == nil {
+        lastPointer = p
+        hasActiveGesture = true
+        if before == nil || tool == .polygon {
             ink = right ? background : foreground
             paper = right ? foreground : background
-            secondary = right
         }
+        secondary = right
         if var sel = selection, sel.contains(p) {
             before = image
             movingFrom = sel.origin
             if option {
                 sel.underlay = image
+                sel.lifted = true
                 selection = sel
             }
             return
@@ -400,14 +467,15 @@ final class Editor: ObservableObject {
         selection = nil
         switch tool {
         case .zoom:
+            hasActiveGesture = false
             useMagnifier(zoom == 1 ? magnification : 1, anchor: p)
         case .sample:
-            if right { background = image[p.x, p.y] } else { foreground = image[p.x, p.y] }
-            tool = previousTool
+            samplePreview = image[p.x, p.y]
         case .text:
             textBox = nil
             // Option-click keeps the Mac sheet available for pixel-size input.
             if option {
+                hasActiveGesture = false
                 textOrigin = p
                 dialog = .text
                 return
@@ -428,7 +496,7 @@ final class Editor: ObservableObject {
                 previewPolygon(points, closed: true)
                 completeGesture()
             } else {
-                previewPolygon(points + [p])
+                drag(p, shift: shift)
             }
         default:
             if before == nil { before = image }
@@ -488,18 +556,38 @@ final class Editor: ObservableObject {
     }
 
     func drag(_ position: PixelPoint, shift: Bool) {
+        guard hasActiveGesture else { return }
+        lastPointer = position
+        if tool == .sample {
+            let p = clipped(position)
+            samplePreview = image[p.x, p.y]
+            return
+        }
         guard let base = before else { return }
+        if let handle = resizeHandle {
+            previewResize(position, horizontal: handle.horizontal, vertical: handle.vertical)
+            return
+        }
         var p = clipped(position)
         if movingFrom == nil && (tool == .lasso || tool == .text || (tool.isShape && tool != .polygon)) {
             // Let the far boundary reach the outside of the final pixel.
             p = PixelPoint(max(0, min(position.x, image.width)), max(0, min(position.y, image.height)))
         }
         if let origin = movingFrom {
+            if shift && p != last { selection?.underlay = image }
+            if p != start { selection?.lifted = true }
             selection?.origin = origin.offset(p.x - start.x, p.y - start.y)
             renderSelection()
+            last = p
             return
         }
-        if shift && tool == .polygon, let vertex = points.last {
+        if tool == .pencil {
+            if !shift { pencilDirection = nil }
+            else {
+                if pencilDirection == nil { pencilDirection = PencilDirection(from: last, to: p) }
+                if let pencilDirection { p = pencilDirection.advance(from: last, toward: p) }
+            }
+        } else if shift && tool == .polygon, let vertex = points.last {
             p = p.constrained(from: vertex, line: true)
         } else if shift && (tool == .line || tool.isShape) {
             p = p.constrained(from: start, line: tool == .line)
@@ -551,18 +639,40 @@ final class Editor: ObservableObject {
     }
 
     func up(_ p: PixelPoint, shift: Bool) {
+        guard hasActiveGesture else { return }
+        if tool == .sample {
+            let point = clipped(p)
+            if secondary { background = image[point.x, point.y] }
+            else { foreground = image[point.x, point.y] }
+            tool = previousTool
+            completeGesture()
+            return
+        }
         guard before != nil else { return }
-        if last != p || movingFrom != nil || (tool == .polygon && shift) { drag(p, shift: shift) }
-        if tool == .polygon {
-            if points.count >= 3, let first = points.first,
-               abs(last.x - first.x) <= 2 && abs(last.y - first.y) <= 2 {
-                previewPolygon(points, closed: true)
-                completeGesture()
+        // A stationary release must not replay an already constrained Pencil move.
+        if lastPointer != p || (tool == .polygon && shift) { drag(p, shift: shift) }
+        hasActiveGesture = false
+        if resizeHandle != nil {
+            if let box = marquee, let selected = selection {
+                let content = selected.content.stretched(width: Int(box.width), height: Int(box.height))
+                selection = Selection(content: content, origin: .init(Int(box.minX), Int(box.minY)),
+                                      underlay: selected.underlay)
+                renderSelection()
+            }
+            completeGesture()
+            return
+        }
+        if tool == .polygon, let first = points.first {
+            let distance = max(abs(last.x - first.x), abs(last.y - first.y))
+            if distance <= 2 {
+                if points.count == 1 || (points.count == 2 && distance <= 1) {
+                    cancel()
+                } else {
+                    previewPolygon(points + [last], closed: true)
+                    completeGesture()
+                }
             } else if points.last != last {
                 points.append(last)
-            } else if points.count == 1 {
-                // A click without a first edge does not start a polygon.
-                cancel()
             }
             return
         }
@@ -598,6 +708,6 @@ final class Editor: ObservableObject {
         guard mask == nil || content.pixels.contains(where: { $0 != 0 }) else { return }
         var underlay = image
         underlay.clear(a, b, color: background, mask: mask)
-        selection = Selection(content: content, origin: a, underlay: underlay)
+        selection = Selection(content: content, origin: a, underlay: underlay, lifted: false)
     }
 }

@@ -130,11 +130,13 @@ This covers a subset of the tools. Physical Intel hardware, physical printing an
 The [observation table](Behavior.md#windows-95-tool-observations) records how to repeat the checks. Run the fixed fixtures without a Windows installation or a graphical session.
 
 ```sh
-swift test --filter 'WindowsRasterTests|WindowsCurveTests|StrokeReferenceTests|Windows95ShapeTests|WindowsToolTests|EditorGestureTests'
+swift test --filter 'WindowsRasterTests|WindowsCurveTests|StrokeReferenceTests|Windows95ShapeTests|WindowsToolTests|WindowsInputTests|EditorGestureTests'
 ```
 
 - `WindowsRasterTests` checks 227 shape samples and 143 stroke samples, including repeated gestures, on white tiles. Each fixture starts with the two coordinate pairs. The remaining fields describe every black row run. The comparison includes blank rows and the area outside the expected shape.
 - `WindowsCurveTests` checks 30 complete pixel maps across both bends of 15 curves, including loops and all five widths. `StrokeReferenceTests` and `Windows95ShapeTests` check brush and eraser sheets, polygon previews, closing edges and fill styles.
+- `WindowsInputTests` replays the [second pass through the other 15 tools](Behavior.md#press-drag-and-release-checks). Compare the press, each intermediate movement, release and history separately. Include stationary releases, a release with a new position, a second button during a drag and separate clicks between edges.
+- In each guest, `ViewTests` also sends AppKit events near pixel edges at 100% and 800%, checks sampling on release and canceled spray, exercises all eight resize handles with each selection tool and validates the selection menu. As a manual check, change Paper and Draw Opaque after moving a selection, then Shift-drag it and undo once.
 - `WindowsToolTests` and `EditorGestureTests` replay tool choices, buttons, pointer motion, selection masks, document history and draft handling. Airbrush checks the tap limit and radius. A repeatable random stream in `StrokeReferenceTests` verifies that the spray can reach each rim. Text checks box dimensions, ink counts, line spacing, wrapping, color changes, cancellation and undo with the installed Mac fonts.
 - In both isolated Mac guests, run `ViewTests` as described above. The graphical cases exercise separate Curve clicks and a held drag through AppKit at 100% and 800%, including input near a pixel edge. They also check that a held Airbrush adds ink and stops on release, and that typing two lines in a dragged text box survives a zoom change before switching tools.
 

@@ -177,6 +177,12 @@ struct Workspace: View {
             }.labelsHidden().frame(width: 110)
         } else if editor.tool.isSelection || editor.tool == .text {
             Toggle("Draw opaque", isOn: $editor.opaque)
+        } else if editor.tool == .sample, let color = editor.samplePreview {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(color.color)
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary))
+                .frame(width: 32, height: 20)
+                .accessibilityLabel("Sampled color")
         } else if editor.tool == .zoom {
             HStack(spacing: 3) {
                 ForEach([1, 2, 6, 8], id: \.self) { scale in

@@ -142,6 +142,10 @@ final class Paper: NSView {
     private var tracking: NSTrackingArea?
     private var renderedRevision: UInt64?
     private var renderedGrid = false
+    private var selectionMenuPending = false
+    var presentSelectionMenu: (NSMenu, NSPoint, NSView) -> Void = { menu, location, view in
+        menu.popUp(positioning: nil, at: location, in: view)
+    }
     private var textView: CanvasTextView?
 
     func focusEditor() {
@@ -221,6 +225,32 @@ final class Paper: NSView {
     override var acceptsFirstResponder: Bool { true }
     override var isOpaque: Bool { true }
 
+    private struct SelectionHandle {
+        let frame: CGRect
+        let horizontal, vertical: Int
+    }
+
+    /// Use the same external rectangles for drawing and hit testing at every zoom.
+    /// A narrow selection or an empty corner of a lasso stays clear of handles.
+    private var selectionHandles: [SelectionHandle] {
+        guard editor.tool.isSelection, editor.marquee == nil, let selection = editor.selection else { return [] }
+        let scale = CGFloat(editor.zoom)
+        let area = selection.bounds.applying(CGAffineTransform(scaleX: scale, y: scale))
+        func spans(_ low: CGFloat, _ high: CGFloat) -> [(edge: Int, start: CGFloat, length: CGFloat)] {
+            let side: CGFloat = 4
+            let middle = min(side, high - low)
+            return [(-1, low - side, side), (0, floor((low + high - middle) / 2), middle), (1, high, side)]
+        }
+        var handles: [SelectionHandle] = []
+        for x in spans(area.minX, area.maxX) {
+            for y in spans(area.minY, area.maxY) where x.edge != 0 || y.edge != 0 {
+                let frame = CGRect(x: x.start, y: y.start, width: x.length, height: y.length)
+                handles.append(SelectionHandle(frame: frame, horizontal: x.edge, vertical: y.edge))
+            }
+        }
+        return handles
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let scale = CGFloat(editor.zoom)
@@ -241,6 +271,14 @@ final class Paper: NSView {
             c.addPath(PixelGrid(scale: scale).path(in: dirtyRect).cgPath)
             c.strokePath()
         }
+        for handle in selectionHandles where handle.frame.intersects(dirtyRect) {
+            c.setFillColor(NSColor.controlAccentColor.cgColor)
+            c.fill(handle.frame)
+            if handle.frame.width > 2 && handle.frame.height > 2 {
+                c.setFillColor(NSColor.white.cgColor)
+                c.fill(handle.frame.insetBy(dx: 1, dy: 1))
+            }
+        }
         let trace = editor.lassoTrace
         if let first = trace.first {
             func center(_ p: PixelPoint) -> CGPoint {
@@ -250,7 +288,7 @@ final class Paper: NSView {
             line.move(to: center(first))
             for point in trace.dropFirst() { line.addLine(to: center(point)) }
             stroke(line, in: c)
-        } else if let selection = editor.selection, selection.hasMask {
+        } else if editor.marquee == nil, let selection = editor.selection, selection.hasMask {
             drawMask(selection, in: dirtyRect, context: c)
         } else if let area = editor.marquee ?? editor.selection?.bounds {
             let frame = area.applying(CGAffineTransform(scaleX: scale, y: scale)).insetBy(dx: 0.5, dy: 0.5)
@@ -339,8 +377,22 @@ final class Paper: NSView {
     override func mouseExited(with event: NSEvent) { editor.cursor = nil }
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        editor.down(point(event), right: event.type == .rightMouseDown || event.modifierFlags.contains(.control),
-                    option: event.modifierFlags.contains(.option), clicks: event.clickCount)
+        let p = point(event)
+        let right = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
+        // An opposing press cancels the gesture already in progress.
+        let canStartSelection = editor.tool.isSelection && !editor.hasActiveGesture
+        selectionMenuPending = right && canStartSelection
+        if !right && canStartSelection {
+            let location = convert(event.locationInWindow, from: nil)
+            if let handle = selectionHandles.first(where: { $0.frame.contains(location) }) {
+                editor.beginSelectionResize(at: p, horizontal: handle.horizontal, vertical: handle.vertical)
+                return
+            }
+        }
+        // Opening commands for a floating selection must not lift or stamp its pixels.
+        if selectionMenuPending && editor.selection?.contains(p) == true { return }
+        editor.down(p, right: right, option: event.modifierFlags.contains(.option),
+                    clicks: event.clickCount, shift: event.modifierFlags.contains(.shift))
         if editor.textDraft != nil { focusEditor() }
     }
     override func mouseDragged(with event: NSEvent) {
@@ -350,8 +402,14 @@ final class Paper: NSView {
         editor.drag(p, shift: event.modifierFlags.contains(.shift))
     }
     override func mouseUp(with event: NSEvent) {
+        let showMenu = selectionMenuPending
+        selectionMenuPending = false
         editor.up(point(event), shift: event.modifierFlags.contains(.shift))
         if editor.tool == .text { updateTextBox() }
+        if showMenu && editor.tool.isSelection && editor.selection != nil && editor.canPresent {
+            refresh()
+            presentSelectionMenu(PaintMenu.selectionMenu(for: editor), convert(event.locationInWindow, from: nil), self)
+        }
     }
     override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
     override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
@@ -359,6 +417,7 @@ final class Paper: NSView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 53:
+            selectionMenuPending = false
             if editor.bitmapVisible { editor.bitmapVisible = false }
             else { editor.cancel() }
         case 51, 117: if editor.selection != nil { editor.clear() }

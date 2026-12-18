@@ -116,6 +116,77 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(editor.canUndo)
     }
 
+    @MainActor func testToolPressDragReleaseAtActualSizeAndEightTimesZoom() async throws {
+        for zoom in [1, 8] {
+            let e = Editor()
+            let blank = Bitmap(width: 80, height: 64)
+            let paper = Paper(e)
+            paper.setFrameSize(NSSize(width: 80 * zoom, height: 64 * zoom))
+            let window = window(for: paper)
+            defer { window.close() }
+
+            func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int,
+                       _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+                let p = NSPoint(x: CGFloat((x + 1) * zoom) - 0.25, y: CGFloat(y * zoom) + 0.25)
+                return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(p, to: nil),
+                    modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+
+            for (tool, count) in [(Tool.pencil, 8), (.brush, 106), (.eraser, 280), (.line, 21),
+                                  (.rectangle, 20), (.ellipse, 16), (.rounded, 16), (.polygon, 20)] {
+                e.reset(blank)
+                e.zoom = zoom
+                e.choose(tool)
+                e.background = 0xffff0000
+                let endY = tool.isShape && tool != .polygon ? 16 : 17
+                paper.mouseDown(with: try event(.leftMouseDown, 10, 10, .shift))
+                paper.mouseDragged(with: try event(.leftMouseDragged, 30, endY, .shift))
+                let preview = e.image
+                XCTAssertEqual(preview.pixels.filter { $0 != 0xffffffff }.count, count, tool.rawValue)
+                paper.mouseUp(with: try event(.leftMouseUp, 30, endY, .shift))
+                XCTAssertEqual(e.image, preview, tool.rawValue)
+                e.undo()
+                XCTAssertEqual(e.image, blank)
+            }
+
+            var sample = blank
+            sample[10, 10] = 0xff000000
+            sample[30, 17] = 0xff00ff00
+            e.reset(sample)
+            e.zoom = zoom
+            e.choose(.bucket)
+            e.choose(.sample)
+            paper.rightMouseDown(with: try event(.rightMouseDown, 10, 10))
+            paper.rightMouseDragged(with: try event(.rightMouseDragged, 30, 17))
+            XCTAssertEqual(e.samplePreview, 0xff00ff00)
+            XCTAssertEqual(e.background, 0xffff0000)
+            paper.rightMouseUp(with: try event(.rightMouseUp, 30, 17))
+            XCTAssertEqual(e.tool, .bucket)
+            XCTAssertEqual(e.background, 0xff00ff00)
+            paper.rightMouseDown(with: try event(.rightMouseDown, 10, 10))
+            paper.rightMouseUp(with: try event(.rightMouseUp, 31, 17))
+            XCTAssertEqual(e.image[10, 10], 0xff00ff00)
+            XCTAssertEqual(e.image[31, 17], 0xffffffff)
+            e.undo()
+            e.choose(.spray)
+            paper.mouseDown(with: try event(.leftMouseDown, 12, 12))
+            paper.mouseDragged(with: try event(.leftMouseDragged, 46, 34))
+            paper.rightMouseDown(with: try event(.rightMouseDown, 46, 34))
+            paper.mouseUp(with: try event(.leftMouseUp, 46, 34))
+            paper.rightMouseUp(with: try event(.rightMouseUp, 46, 34))
+            processEvents(for: 0.12)
+            XCTAssertEqual(e.image, sample)
+            XCTAssertFalse(e.canUndo)
+            e.choose(.zoom)
+            paper.mouseDown(with: try event(.leftMouseDown, 12, 12))
+            paper.mouseUp(with: try event(.leftMouseUp, 46, 34))
+            XCTAssertEqual(e.zoom, zoom == 1 ? 4 : 1)
+            XCTAssertEqual(e.zoomAnchor, .init(12, 12))
+            XCTAssertEqual(e.tool, .spray)
+        }
+    }
+
     @MainActor func testCurveAtActualSizeAndEightTimesZoom() async throws {
         for zoom in [1, 8] {
             let editor = Editor()
@@ -461,6 +532,67 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(editor.dirty)
     }
 
+    @MainActor func testEightExternalHandlesResizeRectangularAndFreeSelectionsAtBothZoomLimits() async throws {
+        let editor = Editor()
+        var original = Bitmap(width: 80, height: 80)
+        original.rectangle(.init(5, 5), .init(35, 35), color: 0xff000000, fill: 0xff000000)
+        editor.reset(original)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close() }
+
+        func drag(_ x: Int, _ y: Int, to u: Int, _ v: Int) throws {
+            func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int) throws -> NSEvent {
+                let p = NSPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(p, to: nil),
+                    modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            paper.mouseDown(with: try event(.leftMouseDown, x, y))
+            paper.mouseDragged(with: try event(.leftMouseDragged, u, v))
+            paper.mouseUp(with: try event(.leftMouseUp, u, v))
+        }
+
+        for zoom in [1, 8] {
+            editor.zoom = zoom
+            paper.setFrameSize(NSSize(width: 80 * zoom, height: 80 * zoom))
+            // A 31 × 31 selection starts at (5,5). At 1× the lower-right
+            // handle moves from (37,37) to (69,69), making a 64 × 64 selection.
+            let positions = [5 * zoom - 2, 41 * zoom / 2, 36 * zoom + 1]
+            let targets = [1 * zoom, 52 * zoom, 69 * zoom]
+            let sizes = [35, 31, 64]
+            for tool in [Tool.select, .lasso] {
+                for column in 0...2 {
+                    for row in 0...2 where column != 1 || row != 1 {
+                        editor.choose(tool)
+                        if tool == .select {
+                            editor.stroke(from: .init(5, 5), to: .init(35, 35))
+                        } else {
+                            editor.down(.init(5, 5), right: false, option: false, clicks: 1)
+                            editor.drag(.init(36, 5), shift: false)
+                            editor.up(.init(36, 36), shift: false)
+                        }
+                        try drag(positions[column], positions[row], to: targets[column], targets[row])
+                        let selection = try XCTUnwrap(editor.selection)
+                        XCTAssertEqual(selection.bounds, CGRect(x: column == 0 ? 1 : 5, y: row == 0 ? 1 : 5,
+                                                               width: sizes[column], height: sizes[row]))
+                        XCTAssertEqual(selection.hasMask, tool == .lasso)
+                        XCTAssertEqual(editor.past, [original])
+                        editor.undo()
+                        XCTAssertEqual(editor.image, original)
+                    }
+                }
+            }
+
+            // Grabbing the last pixel of a narrow selection must still move it.
+            editor.choose(.select)
+            editor.stroke(from: .init(5, 5), to: .init(5, 6))
+            try drag(6 * zoom - 1, 7 * zoom - 1, to: 10 * zoom - 1, 9 * zoom - 1)
+            XCTAssertEqual(editor.selection?.bounds, CGRect(x: 9, y: 7, width: 1, height: 2))
+            editor.undo()
+        }
+    }
+
     @MainActor func testLassoTracksThePointerAndOutlinesOnlySelectedPixels() async throws {
         _ = NSApplication.shared
         let editor = Editor()
@@ -493,7 +625,11 @@ final class ViewTests: XCTestCase {
         editor.up(.init(1, 3), shift: false)
         let closed = try raster(paper, zoom: 8, grid: false)
         XCTAssertTrue(changed(closed, x: 46..<51, y: 34..<50))
-        XCTAssertFalse(changed(closed, x: 8..<44, y: 34..<56))
+        XCTAssertFalse(changed(closed, x: 8..<44, y: 34..<48))
+        // Only the external handle occupies the band below the empty notch.
+        XCTAssertFalse(changed(closed, x: 8..<34, y: 48..<56))
+        XCTAssertTrue(changed(closed, x: 34..<38, y: 48..<52))
+        XCTAssertFalse(changed(closed, x: 38..<44, y: 48..<56))
         XCTAssertTrue(changed(closed, x: 8..<12, y: 16..<30))
         for zoom in [1, 2, 4, 6, 8] {
             let full = try raster(paper, zoom: zoom, grid: false)
@@ -532,6 +668,76 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(editor.dirty)
         XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateNow)
         XCTAssertEqual(choices, ["Untitled", "Untitled", "Untitled"])
+    }
+
+    @MainActor func testSelectionMenuOpensOnSecondaryReleaseAndTargetsOnlySelectedPixels() async throws {
+        let editor = Editor()
+        let black = Bitmap(width: 64, height: 64, color: 0xff000000)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close() }
+        let services = NSApp.servicesMenu, windows = NSApp.windowsMenu
+        var menus: [NSMenu] = []
+        paper.presentSelectionMenu = { menu, _, _ in menus.append(menu) }
+        func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int,
+                   _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            let location = paper.convert(NSPoint(x: x, y: y), to: nil)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags,
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+
+        for tool in [Tool.select, .lasso] {
+            menus.removeAll()
+            editor.reset(black)
+            editor.choose(tool)
+            // A second button cancels the drag without requesting a menu.
+            paper.mouseDown(with: try event(.leftMouseDown, 10, 10))
+            paper.mouseDragged(with: try event(.leftMouseDragged, 40, 10))
+            paper.rightMouseDown(with: try event(.rightMouseDown, 40, 40))
+            paper.rightMouseUp(with: try event(.rightMouseUp, 40, 40))
+            paper.mouseUp(with: try event(.leftMouseUp, 40, 40))
+            XCTAssertTrue(menus.isEmpty)
+            XCTAssertNil(editor.marquee)
+            XCTAssertNil(editor.selection)
+
+            paper.rightMouseDown(with: try event(.rightMouseDown, 10, 10))
+            paper.rightMouseDragged(with: try event(.rightMouseDragged, 40, 10))
+            XCTAssertTrue(menus.isEmpty)
+            paper.rightMouseUp(with: try event(.rightMouseUp, 40, 40))
+            XCTAssertEqual(menus.count, 1)
+            let selected = try XCTUnwrap(editor.selection)
+            let size = tool == .select ? 31 : 30
+            XCTAssertEqual(selected.bounds, CGRect(x: 10, y: 10, width: size, height: size))
+            let menu = try XCTUnwrap(menus.first)
+            menu.update()
+            XCTAssertEqual(menu.items.map { $0.isSeparatorItem ? "-" : $0.title }, [
+                "Cut", "Copy", "Paste", "Clear Selection", "Select All", "-", "Copy To…", "Paste From…", "-",
+                "Flip Horizontal", "Flip Vertical", "Rotate", "Stretch and Skew…", "Invert Colors"
+            ])
+            XCTAssertEqual(menu.item(withTitle: "Rotate")?.submenu?.numberOfItems, 3)
+            XCTAssertTrue(NSApp.servicesMenu === services && NSApp.windowsMenu === windows)
+
+            // Control-click is a secondary click even when Control is released first.
+            paper.mouseDown(with: try event(.leftMouseDown, 24, 16, .control))
+            paper.mouseUp(with: try event(.leftMouseUp, 24, 16))
+            XCTAssertEqual(menus.count, 2)
+            XCTAssertEqual(editor.selection?.content, selected.content)
+            XCTAssertEqual(editor.selection?.origin, selected.origin)
+            XCTAssertEqual(editor.image, black)
+            XCTAssertFalse(editor.canUndo)
+
+            let invert = try XCTUnwrap(menu.item(withTitle: "Invert Colors"))
+            XCTAssertTrue(invert.isEnabled)
+            menu.performActionForItem(at: menu.index(of: invert))
+            XCTAssertEqual(editor.image[24, 16], 0xffffffff)
+            XCTAssertEqual(editor.image[16, 24], tool == .select ? 0xffffffff : 0xff000000)
+            XCTAssertEqual(editor.image[41, 41], 0xff000000)
+            editor.undo()
+            XCTAssertEqual(editor.image, black)
+            menu.update()
+            XCTAssertFalse(invert.isEnabled)
+            XCTAssertFalse(try XCTUnwrap(menu.item(withTitle: "Cut")).isEnabled)
+        }
     }
 
     @MainActor func testLiveMenuActionsAndValidationTrackEditorChanges() async throws {

@@ -87,7 +87,56 @@ A click at (10,10) and a drag to (19,13) both started a 25 × 14 editable area. 
 
 At 1×, press and release without moving or pausing. Use 12 fresh spots, 40 pixels apart, for each size. The smallest disk gave 8–10 distinct ink pixels per tap, the middle disk 9–10 and the largest disk 10 on all 12 taps. The largest squared distances from the center were 16, 64 and 144. Two one-second holds per setting yielded 45–49, 115–127 and 146–154 distinct pixels respectively. The guest timer and random overlaps affect these counts.
 
+### Press, drag and release checks
+
+The second pass used three fresh offline copies of the Windows 95 guest. The observer sent keyboard and pointer input through the desktop, then read the display. Start at 1× with the settings above. Each offset below is a single pointer movement relative to the starting point unless otherwise specified. Allow the display to settle between actions. Move the pointer off the drawing before counting pixels. For held previews, exclude the 23 × 23 area covered by the pointer.
+
+| Tool | Action | Observed result |
+| --- | --- | --- |
+| Pick color | Start with Pencil. Press on black at (10,25), drag to red at (25,25) and release. Repeat with the right button. | A preview follows the pointer. The palette keeps its previous colors until release. The next Pencil click with the same button paints red. Escape or the opposite button cancels sampling and leaves Pick color selected. |
+| Fill | Surround a white pixel with black immediately above, below, left and right. Fill the pixel red. Also press inside a black rectangle, cross its outline and release outside. | The four diagonal whites remain white. The pressed region fills while held. The region under the release point does not fill. The opposite button cancels the fill. |
+| Magnifier | With Brush active, press at (45,34), move to (327,183) and release. | Magnification changes on press to 4× around the first location. Brush resumes without a stroke. |
+| Text | At 1× drag (10,10) to (10,60), type “hi” and click outside at (110,90). Repeat with Escape instead. With Brush active at 4×, try to choose Text and drag. | The outside click leaves 23 black pixels in columns 12–18 on rows 13–20. Escape leaves none. At 4× the drag still uses Brush. |
+| Pencil | Hold Shift and move (20,7). Release Shift then release the mouse without moving. Repeat with (1,0) followed by (30,14) from the start. | Eight pixels along the diagonal through (7,7) in the first case. The second stays horizontal through (30,0). A first vertical motion locks vertically. Moving without Shift clears the lock. |
+| Brush | Click once, then try independent moves (1,0), (2,1) and (20,7) with the default round tip. | 12, 16, 22 and 106 pixels. Shift leaves the path unchanged. |
+| Eraser | Repeat on black with the default size. | 64, 72, 88 and 280 white pixels. Shift leaves the path unchanged. |
+| Airbrush | Make a single jump from (50,25) to (142,40) at each size. Repeat with Shift. | Two clusters with a clean gap. No dots in columns 75–116. Holding still adds dots. The secondary button sprays the background color. |
+| Line | Click (5,5) then (12,10). In separate drags with Shift held, move (24,9), (24,10), (−24,13) and (−11,−24). | Two dots. The drag endpoints are (24,0), (17,17), (−18,18) and (−17,−17) relative to the start. |
+| Rectangle | Shift-drag (20,6), then try (11,20) on fresh paper. | 20 pixels in a 6 × 6 box, then 40 in an 11 × 11 box. |
+| Ellipse | Repeat the Rectangle gestures. | 16 and 28 pixels in the same boxes. |
+| Rounded rectangle | Repeat the Rectangle gestures. | 16 and 28 pixels. All three tools leave a blank drawing for two separate clicks or Shift-drag (20,1). |
+| Polygon | Drag (15,15) to (35,15), click (35,35), then click (15,17). Repeat with black ink and red paper, using the right button on the second edge. | The last corner contributes to the closed outline, giving 62 pixels. The right button recolors both open edges red. Closing with the left button restores black. |
+| Select | On black, drag from (10,10) to (28,10), (10,28) or (11,11) and press Delete. Clear between checks. | No selection in the first two cases. Four white pixels in the third. |
+| Free selection | On black trace (10,10), (50,10), (50,25), (25,25), (25,50), (10,50). Drag from the empty notch (35,35) to (115,35). | The outlined box moves the L. The exposed arms turn white and the notch stays black. |
+
+#### Drawing paths and previews
+
+For Pencil, Brush and Eraser, jumping from (25,30) directly to (379,38) covered 355, 1,444 and 2,960 pixels in 355, 358 and 362 consecutive columns respectively. Airbrush left the middle empty. With each of these four tools, pressing the opposite button or Escape before release canceled the marks. A single undo still removed the preceding stroke.
+
+For Shift Pencil, all offsets in a sequence are relative to the same start. A free move (5,2) then a Shift move (20,7) ended at (10,7). With Shift held, (6,6) then (−10,22) reached (22,22). The negative slope sequence (−6,6) then (−20,−8) reached (8,−8). A reversal (6,6), (2,2), (−5,−5) reached (−5,−5).
+
+For Shift Line, (17,7), (29,12), (100,41) and (215,89) stayed horizontal. The diagonals (12,5), (70,29), (99,41) and (169,70) reached equal displacements of 8, 49, 70 and 119. At (500,207) the visible portion stayed diagonal through (288,288). The implementation infers a slope threshold of 0.414 and uses the integer mean of the absolute displacements on a diagonal.
+
+Press at (10,10), move to (40,25), then (65,45). Each preview matched the separate drawing released there outside the cursor area. Pressing the other button during the drag canceled the drawing, including earlier Polygon edges. These are counts after release.
+
+| Release position | Line | Rectangle | Ellipse | Rounded rectangle | Polygon first edge |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| (40,25) | 31 | 86 | 66 | 70 | 30 |
+| (65,45) | 56 | 176 | 128 | 156 | 55 |
+
+Polygon ignores a first edge within two pixels per axis. A horizontal drag of three pixels starts an edge. Changing tools after one edge finishes the line including its last pixel. With only the edge (15,15) to (35,15), returning to (16,16) left blank paper. Returning to (15,17) or (17,17) closed a polygon with 37 or 36 pixels. With Shift, dragging (10,20) to (34,30) gave 17 pixels through (26,36). A Shift-click at (55,42) added x = 27–54 on row 37.
+
+#### Selection controls
+
+With either selection tool, enclose a horizontal mark at x = 15–22 on row 15. Hold Shift and drag from (15,15) through (55,15) and (95,15) to (135,15). The four marks total 32 pixels. A right drag to select opens a menu with clipboard, file and transform commands. A right click inside the selection leaves the pixels in place.
+
+Select (21,21) through (51,51). Drag the right handle from (53,36) to (85,36). The status shows 64 × 31. An original black run at x = 31–38 on row 31 becomes x = 42–57. Dragging the top-left handle from (19,19) to (10,10) on the original gave 42 × 42. A bottom-right drag from (53,53) to (37,37) gave 16 × 16. The drag previews a box before resampling.
+
+Move a white-centered black outline onto red. With white paper, changing Draw Opaque immediately switches the center between white and red. With Draw Opaque off, changing paper to black makes the outline disappear and the center turn white. The source hole retains the original paper color. Changing paper before the first move changes the hole. After two moves of the same selection, switching tools and undoing once restored the original position. Escape after a completed move left the pixels in place.
+
 ### Mac adaptations and limits
+
+Paint4Mac keeps single-row and single-column rectangular selections, starts a new selection in a free-form notch and records one undo step per completed move. It allows text editing when zoomed in. The Mac selection menu uses the existing Mac transform commands. The reference guest sometimes lost a thin stretched mark when deselecting, even though it was visible while selected. Paint4Mac keeps the resized pixels on deselection.
 
 In Paint4Mac, two separate Curve clicks at (10,30) and (70,30) cover x = 10–70 inclusive and leave both bends available. The clicked endpoints stay painted. Dragging uses the Windows pen, including its omission of the last pixel at width one. Dragging away and back to the start creates a loop.
 

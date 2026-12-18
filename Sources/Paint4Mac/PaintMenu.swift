@@ -50,6 +50,53 @@ private extension NSMenu {
 
 @MainActor
 enum PaintMenu {
+    static func selectionMenu(for e: Editor) -> NSMenu {
+        let menu = NSMenu()
+        addSelectionCommands(to: menu, for: e)
+        menu.addItem(.separator())
+        addTransforms(to: menu, for: e, when: { e.canPresent && e.selection != nil })
+        return menu
+    }
+
+    private static func addSelectionCommands(to edit: NSMenu, for e: Editor,
+                                             text: @escaping () -> NSTextView? = { nil }) {
+        let available = { e.canPresent }
+        let selected = { available() && e.selection != nil }
+        edit.command("Cut", "x", when: { text() != nil || selected() }) {
+            if let t = text() { t.cut(nil) } else { e.copy(cut: true) }
+        }
+        edit.command("Copy", "c", when: { text() != nil || selected() }) {
+            if let t = text() { t.copy(nil) } else { e.copy() }
+        }
+        edit.command("Paste", "v", when: { text() != nil || available() }) {
+            if let t = text() { t.paste(nil) } else { e.paste() }
+        }
+        edit.command("Clear Selection", when: selected) { e.clear() }
+        edit.command("Select All", "a", when: { text() != nil || available() }) {
+            if let t = text() { t.selectAll(nil) } else { e.selectAll() }
+        }
+        edit.addItem(.separator())
+        edit.command("Copy To…", when: selected) { e.save(as: true, selectionOnly: true) }
+        edit.command("Paste From…", when: available) { e.requestImport(.paste) }
+    }
+
+    private static func addTransforms(to image: NSMenu, for e: Editor, when available: @escaping () -> Bool) {
+        image.command("Flip Horizontal", when: available) { e.transform { $0.flipped(horizontal: true) } }
+        image.command("Flip Vertical", when: available) { e.transform { $0.flipped(horizontal: false) } }
+        let rotate = image.submenu("Rotate")
+        for step in 1...3 {
+            rotate.command("\(90 * step)° Clockwise", when: available) { e.transform { $0.rotated(quarterTurns: step) } }
+        }
+        image.command("Stretch and Skew…", when: available) { e.dialog = .transform }
+        image.command("Invert Colors", "i", when: available) {
+            e.transform { source in
+                var inverted = source
+                inverted.invert()
+                return inverted
+            }
+        }
+    }
+
     static func make(for e: Editor) -> NSMenu {
         let bar = NSMenu()
         let app = bar.submenu("Paint4Mac")
@@ -65,7 +112,6 @@ enum PaintMenu {
         app.addItem(withTitle: "Quit Paint4Mac", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let available = { e.canPresent }
-        let selected = { available() && e.selection != nil }
         let file = bar.submenu("File")
         file.command("New", "n", when: available) { e.newImage() }
         file.command("Open…", "o", when: available) { e.requestImport(.open) }
@@ -87,22 +133,7 @@ enum PaintMenu {
             if let t = text() { t.undoManager?.redo() } else { e.redo() }
         }
         edit.addItem(.separator())
-        edit.command("Cut", "x", when: { text() != nil || selected() }) {
-            if let t = text() { t.cut(nil) } else { e.copy(cut: true) }
-        }
-        edit.command("Copy", "c", when: { text() != nil || selected() }) {
-            if let t = text() { t.copy(nil) } else { e.copy() }
-        }
-        edit.command("Paste", "v", when: { text() != nil || available() }) {
-            if let t = text() { t.paste(nil) } else { e.paste() }
-        }
-        edit.command("Clear Selection", when: selected) { e.clear() }
-        edit.command("Select All", "a", when: { text() != nil || available() }) {
-            if let t = text() { t.selectAll(nil) } else { e.selectAll() }
-        }
-        edit.addItem(.separator())
-        edit.command("Copy To…", when: selected) { e.save(as: true, selectionOnly: true) }
-        edit.command("Paste From…", when: available) { e.requestImport(.paste) }
+        addSelectionCommands(to: edit, for: e, text: text)
 
         let view = bar.submenu("View")
         func toggle(_ menu: NSMenu, _ name: String, _ path: ReferenceWritableKeyPath<Editor, Bool>,
@@ -122,20 +153,7 @@ enum PaintMenu {
         toggle(view, "View Bitmap", \.bitmapVisible, "f", when: available)
 
         let image = bar.submenu("Image")
-        image.command("Flip Horizontal", when: available) { e.transform { $0.flipped(horizontal: true) } }
-        image.command("Flip Vertical", when: available) { e.transform { $0.flipped(horizontal: false) } }
-        let rotate = image.submenu("Rotate")
-        for step in 1...3 {
-            rotate.command("\(90 * step)° Clockwise", when: available) { e.transform { $0.rotated(quarterTurns: step) } }
-        }
-        image.command("Stretch and Skew…", when: available) { e.dialog = .transform }
-        image.command("Invert Colors", "i", when: available) {
-            e.transform { source in
-                var inverted = source
-                inverted.invert()
-                return inverted
-            }
-        }
+        addTransforms(to: image, for: e, when: available)
         image.addItem(.separator())
         image.command("Attributes…", "e", when: available) { e.dialog = .attributes }
         image.command("Clear Image", when: { available() && e.selection == nil }) { e.clear() }

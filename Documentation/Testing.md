@@ -72,7 +72,7 @@ Scripts/verify-app.sh build/AppleSilicon/Paint4Mac.app AppleSilicon
 
 The [workflow](../.github/workflows/checks.yml) runs the regular tests on native Intel and Apple Silicon Macs for every branch push, pull request and version tag. Successful push builds retain development archives for 30 days.
 
-Only pushes of `v*.*.*` tags add [CodeQL scans](Releasing.md#codeql-on-release-tags) for GitHub Actions, Python and Swift. Signing requires both native builds and all three analyses to pass on that tag’s commit. Two fresh Macs then verify the signed DMGs, compare each mounted app against its ZIP and repeat the Finder test on the extracted copy. Publication requires both signed-package checks and all three scans.
+Only pushes of `v*.*.*` tags add [CodeQL scans](Releasing.md#codeql-on-release-tags) for GitHub Actions, Python and Swift. Signing requires both native builds and all three analyses to pass on that tag’s commit. After approval, the [signing job](Releasing.md#review-and-publish) submits both apps and disk images to Apple. Development builds skip notarization. Two fresh native Macs then run the distribution checks below without access to signing credentials. Publication requires both signed-package checks and all three scans.
 
 ## Finder regression
 
@@ -91,7 +91,18 @@ Scripts/test-package.sh "$target" build
 
 The test launches the packaged app both empty and with a file. It opens BMP and PNG files again, including filenames with spaces and non-ASCII text. It checks the original process and visible window number, checks the title when macOS exposes it, and finally sends an unreadable file and checks for an alert. The last step catches an app that ignores file events. The test stops only its own instance. It uses no screen captures or Accessibility permissions.
 
-To repeat the distribution checks on a Mac with matching hardware, place all four download packages and `SHA256SUMS.txt` under `dist` and run `Scripts/test-package.sh Intel dist --distribution` or the Apple Silicon equivalent.
+### Distribution checks
+
+Use a clean checkout of the matching tag in each isolated guest or disposable runner. Place both DMGs, both ZIPs and `SHA256SUMS.txt` from the same notarized release in `dist/`. Run only the command for that Mac.
+
+| Mac | Command |
+| --- | --- |
+| Intel | `Scripts/test-package.sh Intel dist --distribution` |
+| Apple Silicon | `Scripts/test-package.sh AppleSilicon dist --distribution` |
+
+Check that the hashes, signatures, stapled tickets and Gatekeeper assessments pass. The test compares the mounted app with the extracted copy and runs the Finder regression on the extracted app. Record the results separately for each architecture. Older releases without tickets will fail the notarization checks.
+
+For a first-launch check, download each package format in a fresh guest using a browser. Keep the download’s quarantine attributes. Disconnect the guest from the network before opening the DMG or extracting the ZIP. Copy the app to Applications and open it. A normal first-open confirmation is fine. Record any block and its exact message without overriding Gatekeeper. Restore the guest snapshot before trying the other format.
 
 ## Guest testing
 

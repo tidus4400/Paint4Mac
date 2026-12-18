@@ -109,12 +109,21 @@ class WorkflowTests(unittest.TestCase):
 
     def test_only_signing_gets_signing_credentials_and_only_publish_writes_releases(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
-        self.assertEqual(self.jobs["sign"]["environment"], "macos-signing")
+        signing = self.jobs["sign"]
+        self.assertEqual(signing["environment"], "macos-signing")
+        secrets = ("BUILD_CERTIFICATE_BASE64", "P12_PASSWORD", "APPLE_API_KEY_BASE64",
+                   "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID")
+        step, = [s for s in signing["steps"] if s.get("run") == "Scripts/sign-release.sh"]
+        self.assertEqual(step["env"], {key: "${{ secrets." + key + " }}" for key in secrets})
+        self.assertNotIn("env", signing)
+        for other in signing["steps"]:
+            if other is not step:
+                self.assertNotIn("secrets.", json.dumps(other))
         for name, job in self.jobs.items():
             if name != "sign":
                 self.assertNotIn("environment", job)
-                self.assertNotIn("secrets.BUILD_CERTIFICATE_BASE64", json.dumps(job))
-                self.assertNotIn("secrets.P12_PASSWORD", json.dumps(job))
+                for key in secrets:
+                    self.assertNotIn("secrets." + key, json.dumps(job))
             if name not in ("sign", "homebrew"):
                 self.assertNotIn("secrets.", json.dumps(job))
             self.assertEqual(job.get("permissions", {}).get("contents") == "write",

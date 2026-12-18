@@ -107,12 +107,13 @@ jobs:
           wait-for-processing: true
 
   sign:
-    name: Sign release with Developer ID
+    name: Sign and notarize the release
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'tidus4400/Paint4Mac'
     needs: [build, codeql]
     environment: macos-signing
     runs-on: macos-15
-    timeout-minutes: 15
+    # Allow up to an hour per app and disk image, plus packaging time.
+    timeout-minutes: 255
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,10 +129,13 @@ jobs:
             Scripts/verify-app.sh "build/$target/Paint4Mac.app" "$target"
           done
 
-      - name: Sign both apps and disk images in a temporary keychain
+      - name: Sign, notarize and staple both apps and disk images
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: Scripts/sign-release.sh
 
       - name: Prepare release notes from the changelog
@@ -144,7 +148,7 @@ jobs:
 
           Open the disk image or extract the ZIP, then drag Paint4Mac into Applications.
 
-          Signed with Apple Developer ID. This build has not been notarized by Apple, so macOS may block the first launch.
+          Both apps and disk images are signed with Developer ID and notarized by Apple. The tickets are included for offline verification.
 
           END
           Scripts/release-notes.py "$GITHUB_REF_NAME" >>dist/notes.md
@@ -184,7 +188,7 @@ jobs:
         with:
           name: signed-${{ github.sha }}
           path: dist
-      - name: Verify the signed ZIP and DMG and run Finder regression tests
+      - name: Check signatures, notarization tickets, Gatekeeper and Finder opens
         run: Scripts/test-package.sh "${{ matrix.target }}" dist --distribution
 
   publish:

@@ -50,7 +50,7 @@ brew upgrade --cask paint4mac
 
 ### First launch
 
-We sign release builds with Apple Developer ID. Apple has not yet notarized the app. If macOS blocks the app, check that you downloaded it from this project and follow [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
+Starting with v0.1.8, releases require a Developer ID signature and Apple notarization. Both the ZIP and the disk image contain the same app with Apple’s ticket attached, so macOS can check it offline. [Earlier releases](https://github.com/tidus4400/Paint4Mac/releases) may lack a ticket. If macOS blocks the app, verify the download source and follow [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
 
 ## Features
 

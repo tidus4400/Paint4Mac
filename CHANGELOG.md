@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.1.8] - 2026-12-18
+
+### Changed
+
+- New Intel and Apple Silicon releases require Apple notarization. Both the app and the disk image carry Apple’s ticket so macOS can verify them offline.
+
 ## [0.1.7] - 2026-12-18
 
 ### Added
@@ -102,6 +108,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.8]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.7
 [0.1.6]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.6
 [0.1.5]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.5

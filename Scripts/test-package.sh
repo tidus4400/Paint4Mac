@@ -25,12 +25,22 @@ elif [[ $# == 3 && $3 == --distribution ]]; then
     (cd "$dir" && shasum -a 256 -c SHA256SUMS.txt)
     ditto -x -k "$base.zip" "$stage/unpacked"
     Scripts/verify-app.sh "$app" "$target" --distribution
+    xcrun stapler validate "$app"
+    spctl --assess --type execute --verbose=4 "$app"
+    if command -v syspolicy_check >/dev/null; then
+        syspolicy_check distribution "$app"
+    fi
     codesign --verify --strict "$base.dmg"
     hdiutil verify "$base.dmg"
+    xcrun stapler validate "$base.dmg"
+    spctl --assess --type open --context context:primary-signature --verbose=4 "$base.dmg"
     hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$stage/disk" "$base.dmg"
     mounted=true
     Scripts/verify-app.sh "$stage/disk/Paint4Mac.app" "$target" --distribution
     diff -qr "$app" "$stage/disk/Paint4Mac.app"
+    # stapler requires a writable parent directory, even for validation.
+    ditto "$stage/disk/Paint4Mac.app" "$stage/Paint4Mac.app"
+    xcrun stapler validate "$stage/Paint4Mac.app"
     test "$(readlink "$stage/disk/Applications")" = /Applications
     hdiutil detach "$stage/disk" -quiet
     mounted=false

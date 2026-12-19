@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.10] - 2026-12-19
+
 ### Changed
 
 - Legacy Mode has new pointers for all 16 tools. Brush and Eraser preview the pixels they cover at each zoom level. Magnifier outlines the next view at 100%, and selection handles show the resize direction.
@@ -125,6 +127,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.10]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.10
 [0.1.9]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.7

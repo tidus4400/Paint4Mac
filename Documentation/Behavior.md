@@ -187,7 +187,37 @@ Set Attributes to 100 × 80 pixels. Both scrollbars disappear. The white area st
 
 Draw a diagonal across the image. Drag the right handle from (167,87) to (140,87), then the bottom handle from (103,128) to (103,94). A dotted outline and dimensions preview each change. Release crops the drawing to 74 × 80, then 74 × 47 without a prompt. Two undos restore the diagonal in stages. Set the background to red and drag the bottom-right handle to (251,189). The new rows and columns are red and the drawing measures 185 × 142. At 2×, dragging to (301,191) gives 117 × 72. Escape during a resize cancels it.
 
+### Canvas pointers
+
+In another disposable guest with the same display settings, try each of the 16 tools over white at 1×, 2×, 4×, 6× and 8× using View → Zoom → Custom. Move the pointer in small steps and repeat over black and red to distinguish white edges, solid fills and inverted colors. Compare the drawing with the pointer moved away. Sizes below are visible bounds in screen pixels including white edges. The hotspot is the pointer position measured from the upper left of those bounds, starting at (0,0).
+
+| Tool | Size and hotspot | Observed appearance |
+| --- | --- | --- |
+| Free selection, Select, Line, Curve, Rectangle, Polygon, Ellipse, Rounded rectangle | 21 × 21 at (10,10) | Black and white crosshair with a small gap around an inverted center dot. |
+| Text before dragging | 21 × 21 at (10,10) | Same crosshair at 1×. At higher zoom, choosing Text left the previous drawing tool active. |
+| Pencil | 11 × 17 at (0,16) | Black and white pencil rising steeply to the right. |
+| Pick color | 16 × 16 at (0,15) | Diagonal dropper with its tip at lower left. |
+| Fill | 17 × 15 at (2,14) | Tilted bucket on the right, with an inverted stream on the left. |
+| Airbrush | 17 × 13 at (0,12) | Tilted can spraying inverted dots to the left. All three spray sizes use the same pointer. |
+| Magnifier | 17 × 18 at (2,2) | Black and white lens with a handle extending down and right. |
+| Brush | 19 × 19 at (9,9) for the arms | Black and white arms surround an open center. A solid foreground stamp shows the chosen shape and size. |
+| Eraser | 4, 6, 8 or 10 pixels square at 1× | Paper color inside a one-screen-pixel black border. The default 8 × 8 square starts four pixels above and left of the target pixel at 1×. |
+
+The fixed pointers and Brush arms follow the pointer at screen size. The Brush stamp and Eraser square align to the drawing pixel under the pointer and scale with zoom. The default Eraser measured 8, 16, 32, 48 and 64 pixels across. At 8×, with red ink and green paper over black, Brush showed red on hover and green under the pointer during a right drag.
+
+At 1× with the next enlargement set to 8×, Magnifier also showed a 69 × 39 inverted frame. It centered on the pointer, shifted inward at the drawing's top and left edges and clipped at the right and bottom of the visible area where the drawing continued offscreen. The frame disappeared above 1×.
+
+At 1×, drag a selection or text box from (115,66) to (246,180). The selection interior and border showed a four-way move pointer, 18 × 18 at (9,9). Text showed an inverted I-beam inside, 7 × 16 at (3,8), and an arrow on the border. Handles showed directional resize arrows.
+
+| Handles | Selection | Text |
+| --- | --- | --- |
+| Left and right | 19 × 9 at (9,4) | 21 × 9 at (10,4) |
+| Top and bottom | 9 × 17 at (4,8) | 9 × 20 at (4,9) |
+| Corners | 13 × 13 at (6,6) | 15 × 15 at (7,7) |
+
 ### Mac adaptations and limits
+
+Legacy Mode uses original two-tone pointers. Each measured screen pixel maps to one Mac point with a separate 2× bitmap for Retina. The shapes are independent drawings. Inverted marks sample the underlying image, excluding the grid and selection outline. The magnifier frame uses the available Mac viewport. Text keeps the crosshair at every zoom until a box opens. During editing, AppKit supplies the I-beam and the border shows the four-way move cursor to match the draggable border. The default Mac layout keeps its own pointers.
 
 Paint4Mac keeps single-row and single-column rectangular selections, starts a new selection in a free-form notch and records one undo step per completed move. It allows text editing when zoomed in. The Mac selection menu uses the existing Mac transform commands. The reference guest sometimes lost a thin stretched mark when deselecting, even though it was visible while selected. Paint4Mac keeps the resized pixels on deselection.
 

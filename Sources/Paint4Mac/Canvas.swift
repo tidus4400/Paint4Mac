@@ -97,6 +97,11 @@ final class CanvasScrollView: NSScrollView {
                                      y: max(0, origin.y + y * (ratio - 1))))
     }
 
+    override func reflectScrolledClipView(_ clipView: NSClipView) {
+        super.reflectScrolledClipView(clipView)
+        paper?.updatePointerPreview()
+    }
+
     func updatePaper() {
         guard let paper else { return }
         configureFrame(for: paper)
@@ -194,6 +199,10 @@ final class Paper: NSView {
     private var renderedRevision: UInt64?
     private var renderedGrid = false
     private var cursorTool: Tool?
+    private var toolCursor: NSCursor = .crosshair
+    private var pointerInWindow: NSPoint?
+    private var preview: LegacyCursorPreview?
+    private var selectionDragCursor: NSCursor?
     private var selectionMenuPending = false
     var presentSelectionMenu: (NSMenu, NSPoint, NSView) -> Void = { menu, location, view in
         menu.popUp(positioning: nil, at: location, in: view)
@@ -287,9 +296,13 @@ final class Paper: NSView {
         let tool = editor.legacyMode ? editor.tool : nil
         if cursorTool != tool {
             cursorTool = tool
+            toolCursor = tool.map { LegacyCursor.drawing(for: $0).makeCursor() } ?? .crosshair
             window?.invalidateCursorRects(for: self)
         }
         updateTextBox()
+        if !editor.legacyMode { pointerInWindow = nil }
+        if !editor.hasActiveGesture { selectionDragCursor = nil }
+        updatePointerPreview()
         let grid = editor.grid && editor.zoom >= 4
         // Moving the pointer updates the status line without recopying the bitmap.
         if renderedRevision != editor.revision || grid != renderedGrid {
@@ -456,34 +469,105 @@ final class Paper: NSView {
         tracking = area
     }
 
-    private var toolCursor: NSCursor {
-        cursorTool.map { LegacyToolIcon.cursor(for: $0) } ?? .crosshair
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
+        endHover()
+        if let newWindow {
+            center.addObserver(self, selector: #selector(resignedKey(_:)),
+                               name: NSWindow.didResignKeyNotification, object: newWindow)
+        }
+    }
+
+    @objc private func resignedKey(_ notification: Notification) { endHover() }
+
+    private func endHover() {
+        pointerInWindow = nil
+        preview?.removeFromSuperview()
+        preview = nil
+        if cursorTool == .eraser && NSCursor.current === toolCursor { NSCursor.arrow.set() }
+    }
+
+    // Keep the last location in window coordinates. Scrolling and pinching can
+    // change the drawing pixel under a stationary mouse without a mouseMoved.
+    func updatePointerPreview() {
+        guard let pointerInWindow, visibleRect.contains(convert(pointerInWindow, from: nil)) else {
+            endHover()
+            return
+        }
+        let special = specialCursor(at: pointerInWindow)
+        let cursor = special ?? toolCursor
+        if NSCursor.current !== cursor { cursor.set() }
+        guard special == nil, let mark = LegacyCursorPreview.Mark(editor) else {
+            preview?.removeFromSuperview()
+            preview = nil
+            return
+        }
+        let view = preview ?? LegacyCursorPreview(frame: .zero)
+        view.place(mark, at: pixel(at: pointerInWindow),
+                   pointer: convert(pointerInWindow, from: nil), on: self)
+        if preview == nil {
+            preview = view
+            view.wantsLayer = true
+            addSubview(view)
+        }
+    }
+
+    private func trackPointer(_ event: NSEvent) {
+        pointerInWindow = event.locationInWindow
+        updatePointerPreview()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if editor.legacyMode { cursorUpdate(with: event) }
     }
 
     override func resetCursorRects() {
         addCursorRect(visibleRect, cursor: toolCursor)
     }
 
-    override func cursorUpdate(with event: NSEvent) {
-        let location = convert(event.locationInWindow, from: nil)
+    private func textCursor(_ action: TextBoxAction) -> NSCursor {
+        editor.legacyMode ? LegacyCursor.handle(action, text: true) : action.cursor
+    }
+
+    private func specialCursor(at windowPoint: NSPoint) -> NSCursor? {
+        let location = convert(windowPoint, from: nil)
         if let action = editor.textDragAction ?? textAction(at: location) {
-            action.cursor.set()
-        } else if textView?.frame.contains(location) == true {
-            NSCursor.iBeam.set()
+            return textCursor(action)
+        }
+        if textView?.frame.contains(location) == true { return .iBeam }
+        guard editor.legacyMode, editor.tool.isSelection, let selection = editor.selection else { return nil }
+        if editor.hasActiveGesture { return selectionDragCursor }
+        if let handle = selectionHandles.first(where: { $0.frame.contains(location) }) {
+            return LegacyCursor.handle(.resize(horizontal: handle.horizontal, vertical: handle.vertical), text: false)
+        }
+        return selection.contains(pixel(at: windowPoint)) ? LegacyCursor.handle(.move, text: false) : nil
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if editor.legacyMode {
+            trackPointer(event)
         } else {
-            toolCursor.set()
+            (specialCursor(at: event.locationInWindow) ?? toolCursor).set()
         }
     }
-    private func point(_ event: NSEvent) -> PixelPoint {
-        let p = convert(event.locationInWindow, from: nil), z = CGFloat(editor.zoom)
+
+    private func pixel(at location: NSPoint) -> PixelPoint {
+        let p = convert(location, from: nil), z = CGFloat(editor.zoom)
         return PixelPoint(Int(floor(p.x / z)), Int(floor(p.y / z)))
     }
+    private func point(_ event: NSEvent) -> PixelPoint { pixel(at: event.locationInWindow) }
+
     override func mouseMoved(with event: NSEvent) {
         editor.hover(point(event))
         // Moving between grips need not leave the paper's tracking area.
-        if textView != nil { cursorUpdate(with: event) }
+        if textView != nil || editor.legacyMode { cursorUpdate(with: event) }
     }
-    override func mouseExited(with event: NSEvent) { editor.cursor = nil }
+    override func mouseExited(with event: NSEvent) {
+        endHover()
+        editor.cursor = nil
+    }
 
     // Let Paper own the entire border or handle drag. Inside the box NSTextView
     // still receives clicks, text selection and insertion-point drags.
@@ -510,7 +594,7 @@ final class Paper: NSView {
             if let action = textAction(at: location) {
                 if !right {
                     editor.beginTextDrag(at: p, action: action)
-                    action.cursor.set()
+                    textCursor(action).set()
                 }
                 focusEditor()
                 return
@@ -521,6 +605,10 @@ final class Paper: NSView {
         let canStartSelection = editor.tool.isSelection && !editor.hasActiveGesture
         selectionMenuPending = right && canStartSelection
         if !right && canStartSelection {
+            if editor.legacyMode {
+                selectionDragCursor = specialCursor(at: event.locationInWindow)
+                selectionDragCursor?.set()
+            }
             let location = convert(event.locationInWindow, from: nil)
             if let handle = selectionHandles.first(where: { $0.frame.contains(location) }) {
                 editor.beginSelectionResize(at: p, horizontal: handle.horizontal, vertical: handle.vertical)
@@ -531,6 +619,7 @@ final class Paper: NSView {
         if selectionMenuPending && editor.selection?.contains(p) == true { return }
         editor.down(p, right: right, option: event.modifierFlags.contains(.option),
                     clicks: event.clickCount, shift: event.modifierFlags.contains(.shift))
+        if editor.legacyMode { trackPointer(event) }
         if editor.textDraft != nil { focusEditor() }
     }
     override func mouseDragged(with event: NSEvent) {
@@ -538,17 +627,21 @@ final class Paper: NSView {
         let p = point(event)
         editor.cursor = p
         editor.drag(p, shift: event.modifierFlags.contains(.shift))
+        if editor.legacyMode { trackPointer(event) }
         if let action = editor.textDragAction {
             updateTextBox()
-            action.cursor.set()
+            textCursor(action).set()
         }
     }
     override func mouseUp(with event: NSEvent) {
         let showMenu = selectionMenuPending
         selectionMenuPending = false
+        selectionDragCursor = nil
         editor.up(point(event), shift: event.modifierFlags.contains(.shift))
         if editor.tool == .text {
             updateTextBox()
+            cursorUpdate(with: event)
+        } else if editor.legacyMode {
             cursorUpdate(with: event)
         }
         if showMenu && editor.tool.isSelection && editor.selection != nil && editor.canPresent {

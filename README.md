@@ -60,6 +60,8 @@ Starting with v0.1.8, releases require a Developer ID signature and Apple notari
 
 Select a tool on the left and pick its settings just below the toolbox. Click a swatch in the two-row color box to set the foreground, or right-click to set the background. Drag a blue handle on the right or bottom edge of the canvas to resize the drawing.
 
+Move the pointer over the drawing to preview the [active tool](Documentation/UserGuide.md#legacy-mode). Brush shows the tip in your chosen color. Eraser shows the square it will cover. Both previews follow the pixel grid as you zoom. At 100%, Magnifier outlines the area that will fill the window.
+
 ![Editing the Echo Lake caption in Legacy Mode with the floating Fonts toolbar and eight resize handles](Documentation/Screenshots/legacy-text.png)
 
 Choose **Text** and drag a box to add a caption. Use **View → Text Toolbar** to show the floating **Fonts** window in Legacy Mode. In either layout, drag the box border to move the caption or a handle to change its width. The words wrap as you resize. Press **⌘Return** to insert the caption into the bitmap.

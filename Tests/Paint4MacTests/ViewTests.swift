@@ -227,24 +227,212 @@ final class ViewTests: XCTestCase {
 
     @MainActor func testLegacyPointerTipsAndRetinaImages() async throws {
         _ = NSApplication.shared
-        let tips: [(Tool, Int, Int)] = [
-            (.pencil, 3, 14), (.brush, 7, 15), (.sample, 0, 13),
-            (.bucket, 1, 13), (.spray, 2, 4), (.zoom, 5, 5)
-        ]
-        for (tool, x, y) in tips {
-            let cursor = LegacyToolIcon.cursor(for: tool)
-            XCTAssertEqual(cursor.hotSpot, NSPoint(x: x, y: y), tool.rawValue)
-            XCTAssertEqual(cursor.image.size, NSSize(width: 16, height: 16))
-            let icon = LegacyToolIcon.bitmap(for: tool)
-            // On Retina, AppKit can report the backing width for both representations.
-            let images = cursor.image.representations.compactMap {
-                $0.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let previous = NSCursor.current
+        let editor = Editor()
+        let original = Bitmap(width: 96, height: 80)
+        editor.reset(original)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close(); previous.set() }
+        for zoom in Editor.scales {
+            editor.zoom = zoom
+            // Paper is the window's content view. Resize the window with it so
+            // the flipped test coordinate stays inside the visible canvas.
+            window.setContentSize(NSSize(width: original.width * zoom, height: original.height * zoom))
+            paper.layoutSubtreeIfNeeded()
+            let point = NSPoint(x: 8 * zoom + zoom - 1, y: 7 * zoom + zoom / 2)
+            XCTAssertTrue(paper.visibleRect.contains(point), "Pointer outside the canvas at \(zoom)×")
+            let event = try mouseEvent(in: paper, .mouseMoved, point)
+            for tool in Tool.allCases {
+                editor.choose(tool)
+                editor.legacyMode = true
+                paper.refresh()
+                paper.cursorUpdate(with: event)
+                paper.mouseMoved(with: event)
+                let cursor = NSCursor.current, glyph = LegacyCursor.drawing(for: tool)
+                let icon = glyph.bitmap
+                XCTAssertEqual(editor.cursor, PixelPoint(8, 7))
+                XCTAssertEqual(cursor.hotSpot, glyph.hotSpot, tool.rawValue)
+                XCTAssertEqual(cursor.image.size, NSSize(width: icon.width, height: icon.height))
+                // AppKit sometimes reports the backing width on both representations.
+                let images = cursor.image.representations.compactMap {
+                    $0.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                }
+                for scale in [1, 2] {
+                    let w = icon.width * scale, h = icon.height * scale
+                    let rep = try XCTUnwrap(images.first { $0.width == w && $0.height == h }, tool.rawValue)
+                    let image = try XCTUnwrap(Bitmap(cg: rep, preserveMask: true))
+                    XCTAssertEqual(image, icon.stretched(width: w, height: h), tool.rawValue)
+                }
+                XCTAssertFalse(paper.refresh())
+                editor.legacyMode = false
+                paper.refresh()
+                paper.cursorUpdate(with: event)
+                XCTAssertTrue(NSCursor.current === NSCursor.crosshair, tool.rawValue)
+                XCTAssertTrue(paper.subviews.isEmpty)
             }
-            for side in [16, 32] {
-                let rep = try XCTUnwrap(images.first { $0.width == side })
-                let image = try XCTUnwrap(Bitmap(cg: rep, preserveMask: true))
-                XCTAssertEqual(image, icon.stretched(width: side, height: side), tool.rawValue)
+        }
+        XCTAssertEqual(editor.image, original)
+        XCTAssertTrue(editor.past.isEmpty && !editor.dirty)
+    }
+
+    @MainActor func testLegacyPreviewPixelsTrackThePointerAndLeaveTheDrawingAlone() async throws {
+        _ = NSApplication.shared
+        let previous = NSCursor.current
+        let editor = Editor()
+        let original = Bitmap(width: 64, height: 48, color: 0xffff0000)
+        editor.reset(original)
+        editor.foreground = 0xff0000ff
+        editor.background = 0xff00ff00
+        editor.legacyMode = true
+        editor.zoom = 8
+        let paper = Paper(editor)
+        paper.setFrameSize(NSSize(width: 512, height: 384))
+        let window = window(for: paper)
+        defer { window.close(); previous.set() }
+        let location = NSPoint(x: 166, y: 122)
+        let event = try mouseEvent(in: paper, .mouseMoved, location)
+        func preview() throws -> LegacyCursorPreview {
+            try XCTUnwrap(paper.subviews.compactMap { $0 as? LegacyCursorPreview }.first)
+        }
+        func rendered() throws -> Bitmap {
+            let view = try preview()
+            XCTAssertNil(view.hitTest(.zero))
+            var bitmap = Bitmap(width: Int(view.bounds.width), height: Int(view.bounds.height), color: 0)
+            bitmap.draw { c in
+                NSGraphicsContext.saveGraphicsState()
+                defer { NSGraphicsContext.restoreGraphicsState() }
+                c.translateBy(x: 0, y: view.bounds.height)
+                c.scaleBy(x: 1, y: -1)
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+                view.draw(view.bounds)
             }
+            return bitmap
+        }
+
+        for tool in [Tool.line, .bucket, .spray] {
+            editor.choose(tool)
+            paper.refresh()
+            paper.mouseMoved(with: event)
+            let glyph = LegacyCursor.drawing(for: tool)
+            let data = try rendered()
+            for p in glyph.inverse { XCTAssertEqual(data[p.x, p.y], 0xff00ffff) }
+        }
+        editor.choose(.eraser)
+        paper.refresh()
+        let view = try preview()
+        XCTAssertEqual(view.frame, CGRect(x: 128, y: 88, width: 64, height: 64))
+        let eraser = try rendered()
+        XCTAssertEqual(eraser[0, 0], 0xff000000)
+        XCTAssertEqual(eraser[1, 1], editor.background)
+        XCTAssertEqual(eraser[63, 62], 0xff000000)
+        XCTAssertEqual(eraser.pixels.filter { $0 == editor.background }.count, 62 * 62)
+        editor.eraser = 10
+        paper.refresh()
+        XCTAssertEqual(view.frame, CGRect(x: 120, y: 80, width: 80, height: 80))
+
+        editor.choose(.brush)
+        for option in LegacyToolOption.choices(for: .brush).joined() {
+            option.apply(to: editor)
+            paper.refresh()
+            let size = editor.brush, center = PixelPoint(size / 2, size / 2)
+            var stamp = Bitmap(width: size, height: size, color: 0)
+            stamp.line(center, center, color: editor.foreground, size: size, tip: editor.brushTip)
+            let result = try rendered()
+            XCTAssertEqual(result, stamp.stretched(width: size * 8, height: size * 8), option.label)
+        }
+        XCTAssertEqual(editor.image, original)
+        XCTAssertTrue(editor.past.isEmpty && !editor.dirty)
+        paper.rightMouseDown(with: try mouseEvent(in: paper, .rightMouseDown, location))
+        let right = try rendered()
+        XCTAssertTrue(right.pixels.contains(editor.background))
+        XCTAssertFalse(right.pixels.contains(editor.foreground))
+        paper.rightMouseUp(with: try mouseEvent(in: paper, .rightMouseUp, location))
+        XCTAssertEqual(editor.past, [original])
+        editor.undo()
+        editor.choose(.zoom)
+        paper.refresh()
+        XCTAssertTrue(paper.subviews.isEmpty)
+        editor.zoom = 1
+        paper.setFrameSize(NSSize(width: 64, height: 48))
+        paper.refresh()
+        let edge = try mouseEvent(in: paper, .mouseMoved, NSPoint(x: 1, y: 1))
+        paper.mouseMoved(with: edge)
+        let lens = try rendered()
+        XCTAssertEqual(lens[0, 0], 0xff00ffff)
+        XCTAssertEqual(lens[1, 1], 0)
+        paper.mouseExited(with: edge)
+        XCTAssertTrue(paper.subviews.isEmpty)
+        XCTAssertEqual(editor.image, original)
+    }
+
+    @MainActor func testLegacyPointerFollowsScrollingAndClearsOutsidePaper() async throws {
+        _ = NSApplication.shared
+        let previous = NSCursor.current
+        let editor = Editor()
+        editor.legacyMode = true
+        editor.choose(.eraser)
+        let paper = Paper(editor)
+        let scroll = CanvasScrollView(frame: NSRect(x: 0, y: 0, width: 250, height: 190))
+        scroll.documentView = paper
+        let window = window(for: scroll)
+        defer { window.close(); previous.set() }
+        scroll.updatePaper()
+        let event = try mouseEvent(in: paper, .mouseMoved, NSPoint(x: 60, y: 60))
+        paper.mouseMoved(with: event)
+        let eraser = try XCTUnwrap(paper.subviews.first as? LegacyCursorPreview)
+        let initial = eraser.frame
+        let frame = try XCTUnwrap(scroll.documentView)
+        frame.scroll(NSPoint(x: 50, y: 40))
+        XCTAssertEqual(eraser.frame, initial.offsetBy(dx: 50, dy: 40))
+        let hidden = NSCursor.current
+        paper.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, NSPoint(x: 110, y: 100)))
+        paper.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, NSPoint(x: -1, y: 50)))
+        XCTAssertNil(eraser.superview)
+        XCTAssertFalse(NSCursor.current === hidden)
+        paper.mouseMoved(with: event)
+        XCTAssertTrue(NSCursor.current === hidden)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertTrue(paper.subviews.isEmpty)
+        XCTAssertFalse(NSCursor.current === hidden)
+
+        editor.choose(.select)
+        editor.selection = Selection(content: Bitmap(width: 30, height: 30), origin: PixelPoint(100, 90),
+                                     underlay: editor.image)
+        paper.refresh()
+        paper.mouseMoved(with: event)
+        let move = LegacyCursor.handle(.move, text: false)
+        XCTAssertTrue(NSCursor.current === move)
+        frame.scroll(.zero)
+        XCTAssertFalse(NSCursor.current === move)
+    }
+
+    @MainActor func testLegacySelectionPointersFollowHandlesAndMaskedPixels() async throws {
+        _ = NSApplication.shared
+        let previous = NSCursor.current
+        let editor = Editor()
+        editor.reset(Bitmap(width: 96, height: 80))
+        editor.legacyMode = true
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close(); previous.set() }
+        for tool in [Tool.select, .lasso] {
+            editor.choose(tool)
+            var mask = Bitmap(width: 20, height: 12)
+            if tool == .lasso { mask[3, 3] = 0 }
+            editor.selection = Selection(content: mask, origin: PixelPoint(20, 20), underlay: editor.image)
+            paper.refresh()
+            for x in -1...1 {
+                for y in -1...1 {
+                    let point = NSPoint(x: [18, 30, 42][x + 1], y: [18, 26, 34][y + 1])
+                    let action: TextBoxAction = x == 0 && y == 0 ? .move : .resize(horizontal: x, vertical: y)
+                    paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, point))
+                    XCTAssertTrue(NSCursor.current === LegacyCursor.handle(action, text: false))
+                }
+            }
+            paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, NSPoint(x: 23, y: 23)))
+            XCTAssertEqual(NSCursor.current === LegacyCursor.handle(.move, text: false), tool == .select)
+            XCTAssertEqual(paper.subviews.isEmpty, tool == .select)
         }
     }
 
@@ -727,7 +915,8 @@ final class ViewTests: XCTestCase {
                         XCTAssertTrue(target === paper)
                         let action = TextBoxAction.resize(horizontal: x, vertical: y)
                         paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, start))
-                        XCTAssertTrue(NSCursor.current === action.cursor)
+                        let expected = legacy ? LegacyCursor.handle(action, text: true) : action.cursor
+                        XCTAssertTrue(NSCursor.current === expected)
                         target.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
                         XCTAssertEqual(editor.textDragAction, action)
                         target.mouseDragged(with: try mouseEvent(in: paper, .leftMouseDragged, end))
@@ -794,7 +983,8 @@ final class ViewTests: XCTestCase {
                     let target = try XCTUnwrap(paper.hitTest(paper.convert(start, to: paper.superview)))
                     XCTAssertTrue(target === paper)
                     paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, start))
-                    XCTAssertTrue(NSCursor.current === TextBoxAction.move.cursor)
+                    let expected = legacy ? LegacyCursor.handle(.move, text: true) : TextBoxAction.move.cursor
+                    XCTAssertTrue(NSCursor.current === expected)
                     let end = NSPoint(x: start.x + 7 * z, y: start.y + 5 * z)
                     target.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
                     XCTAssertEqual(editor.textDragAction, .move)

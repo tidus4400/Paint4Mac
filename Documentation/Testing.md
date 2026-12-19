@@ -131,7 +131,18 @@ In each disposable Mac guest, start with the Mac layout and choose **View → Le
 
 For the [tool buttons](Behavior.md#tool-buttons), hold Brush, release it and press it again. Its symbol moves two points right and down while held and one point when selected. The checkered background appears only after release. Repeat with Line. Check that the pencil and eyedropper tips mark the pixel under the pointer.
 
-`ViewTests.testLegacyToolIconsReplicatePixelsAtIntegerScales` renders all 16 raised and selected buttons at 1×, 2× and 4×. It compares each face with the original Paint4Mac drawing over silver or the selection checker, including the one-pixel shift on selection. It also checks every enlarged pixel block across each 25 × 25 button for uniform color. `testLegacyPointerTipsAndRetinaImages` checks the six custom cursor hotspots and both image sizes.
+`ViewTests.testLegacyToolIconsReplicatePixelsAtIntegerScales` renders all 16 raised and selected buttons at 1×, 2× and 4×. It compares each face with the original Paint4Mac drawing over silver or the selection checker, including the one-pixel shift on selection. It also checks every enlarged pixel block across each 25 × 25 button for uniform color.
+
+#### Legacy pointers
+
+Check the [observed canvas pointers](Behavior.md#canvas-pointers) on white, black and colored drawings. Repeat at 100%, 200%, 400%, 600% and 800%.
+
+1. Choose each tool. Use the status bar to check that the pencil and dropper tips target the intended pixel. The fixed pointers and crosshair arms should keep their screen size. Text uses a crosshair until editing starts.
+2. With red ink and green paper, hover and right-drag with each brush tip. Check that the stamp snaps to the same pixels as a click. Change eraser sizes. Its border stays one point thick. Pan and pinch under a stationary pointer, then leave the drawing. Check for trails and stray marks.
+3. At actual size, move Magnifier against each edge. Check the preview against the area visible after clicking. The frame should disappear when enlarged.
+4. Move over a selection, each grip and an empty notch in a free-form selection. Repeat with an active text box. Switch back to the Mac layout after the edit and check that all Legacy previews disappear.
+
+`LegacyTests` checks pointer dimensions, hotspots, tip positioning and magnifier bounds. `ViewTests.testLegacyPointerTipsAndRetinaImages` exercises both layouts and the 1× and 2× cursor representations at all five zoom levels. The preview and selection tests check rendered pixels, right-button color, history, masked hit testing and resize directions.
 
 ## Development coverage
 

@@ -116,4 +116,123 @@ final class LegacyTests: XCTestCase {
             XCTAssertEqual(e.image, blank)
         }
     }
+
+    func testLegacyCanvasPointerBoundsHotspotsAndContrast() throws {
+        let crosses: [Tool] = [.lasso, .select, .text, .line, .curve, .rectangle, .polygon, .ellipse, .rounded]
+        let groups: [([Tool], Int, Int, Int, Int)] = [
+            (crosses, 21, 21, 10, 10), ([.brush], 19, 19, 9, 9), ([.pencil], 11, 17, 0, 16),
+            ([.sample], 16, 16, 0, 15), ([.bucket], 17, 15, 2, 14), ([.spray], 17, 13, 0, 12),
+            ([.zoom], 17, 18, 2, 2), ([.eraser], 1, 1, 0, 0)
+        ]
+        XCTAssertEqual(Set(groups.flatMap { $0.0 }), Set(Tool.allCases))
+        let cross = LegacyCursor.drawing(for: .line)
+        let e = Editor()
+        e.legacyMode = true
+        for (tools, width, height, x, y) in groups {
+            for tool in tools {
+                let cursor = LegacyCursor.drawing(for: tool)
+                let image = cursor.bitmap, name = tool.rawValue
+                XCTAssertEqual([image.width, image.height], [width, height], name)
+                XCTAssertEqual(cursor.hotSpot, CGPoint(x: x, y: y), name)
+                if tool == .eraser {
+                    XCTAssertEqual(image.pixels, [0])
+                    XCTAssertTrue(cursor.inverse.isEmpty)
+                    continue
+                }
+                XCTAssertEqual(Set(image.pixels), [0, 0xff000000, 0xffffffff], name)
+                let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+                var visible = CGRect.null
+                for i in image.pixels.indices where image.pixels[i] != 0 {
+                    visible = visible.union(CGRect(x: i % width, y: i / width, width: 1, height: 1))
+                }
+                for point in cursor.inverse {
+                    XCTAssertEqual(image[point.x, point.y], 0, name)
+                    visible = visible.union(CGRect(x: point.x, y: point.y, width: 1, height: 1))
+                }
+                XCTAssertEqual(visible, bounds, name)
+                if !cursor.inverse.isEmpty {
+                    e.choose(tool)
+                    let mark = try XCTUnwrap(LegacyCursorPreview.Mark(e))
+                    XCTAssertEqual(mark, .contrast(tool))
+                    // The contrast overlay tracks the pointer, even between drawing pixels.
+                    let frame = mark.frame(at: PixelPoint(2, 3), zoom: 8, viewport: .zero, bounds: .zero,
+                                           pointer: CGPoint(x: 19.8, y: 29.5))
+                    XCTAssertEqual(frame, CGRect(x: 19 - x, y: 29 - y, width: width, height: height), name)
+                }
+                if crosses.contains(tool) {
+                    XCTAssertEqual(image, cross.bitmap, name)
+                    XCTAssertEqual(cursor.inverse, [PixelPoint(10, 10)], name)
+                } else if tool == .bucket || tool == .spray {
+                    XCTAssertGreaterThan(cursor.inverse.count, 1, name)
+                    XCTAssertTrue(cursor.inverse.contains(PixelPoint(x, y)), name)
+                } else {
+                    XCTAssertTrue(cursor.inverse.isEmpty, name)
+                }
+            }
+        }
+        let arms = LegacyCursor.drawing(for: .brush).bitmap
+        for y in 5...13 { for x in 5...13 { XCTAssertEqual(arms[x, y], 0) } }
+    }
+
+    func testLegacyBrushAndEraserPreviewFollowTheDrawingGrid() throws {
+        typealias Mark = LegacyCursorPreview.Mark
+        let e = Editor()
+        e.choose(.brush)
+        XCTAssertNil(Mark(e))
+        e.legacyMode = true
+        e.foreground = 0xffff0000
+        e.background = 0xff00ff00
+        let pixel = PixelPoint(12, 21)
+        for tool in [Tool.brush, .eraser] {
+            e.choose(tool)
+            for size in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 24, 32] {
+                e.activeSize = size
+                for zoom in Editor.scales {
+                    e.zoom = zoom
+                    let mark = try XCTUnwrap(Mark(e))
+                    let expected: Mark = tool == .brush ? .brush(e.brushTip, size, e.foreground)
+                                                        : .eraser(size, e.background)
+                    XCTAssertEqual(mark, expected)
+                    let frame = mark.frame(at: pixel, zoom: zoom, viewport: .zero, bounds: .zero)
+                    XCTAssertEqual(frame.size, CGSize(width: size * zoom, height: size * zoom))
+                    // Even widths straddle the upper-left corner of the target pixel.
+                    let offset: CGFloat = size.isMultiple(of: 2) ? 0 : 0.5
+                    XCTAssertEqual(frame.midX, (12 + offset) * CGFloat(zoom))
+                    XCTAssertEqual(frame.midY, (21 + offset) * CGFloat(zoom))
+                }
+            }
+        }
+        e.choose(.brush)
+        e.brushTip = .slash
+        e.down(pixel, right: true, option: false, clicks: 1)
+        XCTAssertEqual(Mark(e), .brush(.slash, 32, e.background))
+        e.cancel()
+        XCTAssertEqual(Mark(e), .brush(.slash, 32, e.foreground))
+        XCTAssertFalse(e.dirty)
+    }
+
+    func testLegacyMagnifierRoundsAndClampsTheNextViewportOnlyAtActualSize() throws {
+        let e = Editor()
+        e.legacyMode = true
+        e.choose(.zoom)
+        e.useMagnifier(8)
+        e.choose(.zoom)
+        for zoom in Editor.scales where zoom > 1 {
+            e.zoom = zoom
+            XCTAssertNil(LegacyCursorPreview.Mark(e))
+        }
+        e.zoom = 1
+        let mark = try XCTUnwrap(LegacyCursorPreview.Mark(e))
+        XCTAssertEqual(mark, .magnifier(8))
+        let viewport = CGRect(x: 0, y: 0, width: 551, height: 311)
+        let bounds = CGRect(x: 0, y: 0, width: 640, height: 480)
+        func frame(_ x: Int, _ y: Int) -> CGRect {
+            mark.frame(at: PixelPoint(x, y), zoom: 1, viewport: viewport, bounds: bounds)
+        }
+        XCTAssertEqual(frame(100, 100), CGRect(x: 66, y: 81, width: 69, height: 39))
+        XCTAssertEqual(frame(0, 0), CGRect(x: 0, y: 0, width: 69, height: 39))
+        XCTAssertEqual(frame(639, 479), CGRect(x: 571, y: 441, width: 69, height: 39))
+        let tiny = CGRect(x: 0, y: 0, width: 5, height: 3)
+        XCTAssertEqual(mark.frame(at: PixelPoint(4, 2), zoom: 1, viewport: viewport, bounds: tiny), tiny)
+    }
 }

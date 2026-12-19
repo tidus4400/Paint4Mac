@@ -1,7 +1,7 @@
 import SwiftUI
 import PaintCore
 
-/// Original Paint4Mac pixel drawings shared by the toolbox, tool guide and cursors.
+/// Original Paint4Mac pixel drawings shared by the toolbox and tool guide.
 struct LegacyToolIcon: View {
     let tool: Tool
 
@@ -10,28 +10,6 @@ struct LegacyToolIcon: View {
     private static let images = Dictionary(uniqueKeysWithValues: Tool.allCases.map {
         ($0, LegacyPixelIcon(bitmap(for: $0)))
     })
-
-    @MainActor private static let cursors: [Tool: NSCursor] = {
-        let tips: [Tool: NSPoint] = [
-            .pencil: NSPoint(x: 3, y: 14), .brush: NSPoint(x: 7, y: 15),
-            .sample: NSPoint(x: 0, y: 13), .bucket: NSPoint(x: 1, y: 13),
-            .spray: NSPoint(x: 2, y: 4), .zoom: NSPoint(x: 5, y: 5)
-        ]
-        var result: [Tool: NSCursor] = [.text: .iBeam]
-        for (tool, tip) in tips {
-            let icon = bitmap(for: tool)
-            let image = NSImage(cgImage: icon.cgImage, size: NSSize(width: 16, height: 16))
-            let retina = NSBitmapImageRep(cgImage: icon.stretched(width: 32, height: 32).cgImage)
-            retina.size = image.size
-            image.addRepresentation(retina)
-            result[tool] = NSCursor(image: image, hotSpot: tip)
-        }
-        return result
-    }()
-
-    @MainActor static func cursor(for tool: Tool) -> NSCursor {
-        cursors[tool] ?? .crosshair
-    }
 
     // A solid silver pixel hides the selected button's checker. A dot lets it show through.
     private static let colors: [Character: UInt32] = [

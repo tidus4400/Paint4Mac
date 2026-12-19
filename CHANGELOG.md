@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Legacy Mode has new pointers for all 16 tools. Brush and Eraser preview the pixels they cover at each zoom level. Magnifier outlines the next view at 100%, and selection handles show the resize direction.
+
 ## [0.1.9] - 2026-12-19
 
 ### Added

@@ -18,6 +18,16 @@ Choose **View → Legacy Mode** to switch from the default Mac layout to a Windo
 
 The toolbox and Help use the same 16 original pixel icons. The selected tool has a checkered background. The window uses Mac fonts. The macOS menu bar, Command shortcuts, file and print panels, custom color picker and system alerts still work as Mac controls. The rest of this guide uses the Mac menu names.
 
+### Pointers in Legacy Mode
+
+Move over the canvas to see where the next click will land. Zoom keeps the pencil, dropper, bucket, spray can, magnifying glass and crosshairs the same size on screen. The previews below disappear when the pointer leaves the drawing. They never become part of a saved image.
+
+- **Brush** shows the shape, size and color of the next dab between the crosshair arms. The tip follows the pixel grid. Right-drag to paint with the background color.
+- **Eraser** shows the background color inside a thin black square. At 800%, an 8-pixel eraser spans 64 points on screen. Right-drag still replaces only pixels matching the foreground.
+- **Magnifier** outlines the next view at 100%. Click to enlarge that area. Above 100%, click to return to actual size.
+- **Select** and **Free selection** show a four-way arrow over selected pixels and directional arrows over the handles. An empty part of a free-form selection keeps the crosshair.
+- **Text** starts with a crosshair. Inside an active box you get the text cursor. Drag the four-way arrow on the border to move the box or a handle to resize it.
+
 ## Drawing tools
 
 Click a tool to see its options in the top bar. Use **View** to show a hidden toolbox, color box or status bar.

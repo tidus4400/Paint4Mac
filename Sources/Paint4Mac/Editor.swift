@@ -198,7 +198,8 @@ final class Editor: ObservableObject {
     private var resizeHandle: (horizontal: Int, vertical: Int)?
     private var timer: Timer?
     private var previousTool: Tool = .pencil
-    private var magnification = 4
+    private(set) var magnification = 4
+    var brushPreviewColor: UInt32 { hasActiveGesture ? ink : foreground }
 
     init() { saved = image }
 

@@ -100,6 +100,6 @@ final class TextBoxHandle: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(visibleRect, cursor: action.cursor)
+        addCursorRect(visibleRect, cursor: legacy ? LegacyCursor.handle(action, text: true) : action.cursor)
     }
 }

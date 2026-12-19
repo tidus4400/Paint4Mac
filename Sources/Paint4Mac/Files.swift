@@ -193,32 +193,44 @@ extension Editor {
         printOperation(preview: preview).run()
     }
 
-    func addText(_ string: String, family: String, size: Int, bold: Bool, italic: Bool) {
+    func addText(_ string: String, family: String, size: Int, bold: Bool, italic: Bool, underline: Bool = false) {
         let old = image
-        let layout = CanvasTextLayout(family: family, size: size, bold: bold, italic: italic)
-        let label = layout.attributed(string, color: NSColor(foreground.color))
         let top = CGFloat(image.height - textOrigin.y)
-        let box = textInterior.map { CGRect(x: $0.minX, y: top - $0.height, width: $0.width, height: $0.height) }
-        let available = CGSize(width: box.map { $0.width - 2 * textInset } ?? CGFloat(image.width - textOrigin.x),
-                               height: 32768)
-        let measured = label.boundingRect(with: available, options: layout.options).size
-        let rect = CGRect(x: CGFloat(textOrigin.x) + textInset,
-                          y: top - ceil(measured.height) - (box == nil ? 0 : 1),
-                          width: box == nil ? ceil(measured.width) : available.width, height: ceil(measured.height))
-        image.draw { context in
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-            if let box {
-                context.clip(to: box)
-                context.setAllowsAntialiasing(false)
-                context.setAllowsFontSmoothing(false)
+        let ink = NSColor(foreground.color)
+        let paper = opaque ? NSColor(background.color).cgColor : nil
+        if let interior = textInterior {
+            let layout = CanvasTextLayout(family: family, size: size, bold: bold, italic: italic)
+            let block = layout.typeset(string, width: interior.width, color: ink, underline: underline)
+            let box = CGRect(x: interior.minX, y: top - interior.height, width: interior.width, height: interior.height)
+            image.draw { context in
+                if let paper {
+                    context.setFillColor(paper)
+                    context.fill(box)
+                }
+                block.draw(in: context, box: box)
             }
-            if self.opaque {
-                context.setFillColor(NSColor(self.background.color).cgColor)
-                context.fill(box ?? rect)
+        } else {
+            // The Option-click sheet inserts a free-standing, smoothed label.
+            let font = DialogDraft.textFont(family: family, size: CGFloat(size), bold: bold, italic: italic)
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = max(0, ceil(CGFloat(size) * 1.25) - NSLayoutManager().defaultLineHeight(for: font))
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: style]
+            if underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            let label = NSAttributedString(string: string, attributes: attributes)
+            let available = CGSize(width: image.width - textOrigin.x, height: 32768)
+            let measured = label.boundingRect(with: available, options: .usesLineFragmentOrigin).size
+            let rect = CGRect(x: CGFloat(textOrigin.x), y: top - ceil(measured.height),
+                              width: ceil(measured.width), height: ceil(measured.height))
+            image.draw { context in
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                if let paper {
+                    context.setFillColor(paper)
+                    context.fill(rect)
+                }
+                label.draw(with: rect, options: .usesLineFragmentOrigin)
+                NSGraphicsContext.restoreGraphicsState()
             }
-            label.draw(with: rect, options: layout.options)
-            NSGraphicsContext.restoreGraphicsState()
         }
         record(old)
     }

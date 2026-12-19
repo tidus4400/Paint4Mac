@@ -75,6 +75,276 @@ final class ViewTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
+    @MainActor func testLegacyModeSwitchKeepsOneDocumentAndRestoresWindowChrome() async throws {
+        _ = NSApplication.shared
+        let suite = "Paint4MacTests." + UUID().uuidString
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let delegate = AppDelegate(preferences: preferences)
+        let editor = delegate.editor
+        let window = delegate.window
+        defer { window.delegate = nil; window.close() }
+        let host = try XCTUnwrap(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let paper = try XCTUnwrap(findPaper(in: host))
+        editor.requestFocus = nil
+        editor.click(15, 17)
+        editor.selectAll()
+        editor.zoom = 4
+        let selected = editor.selection?.bounds, pixels = editor.image
+        let menu = PaintMenu.legacyBar(for: editor)
+        XCTAssertEqual(menu.items.map(\.title), ["File", "Edit", "View", "Image", "Options", "Help"])
+        let view = try XCTUnwrap(menu.item(withTitle: "View")?.submenu)
+        let toggle = try XCTUnwrap(view.item(withTitle: "Legacy Mode"))
+        view.update()
+        XCTAssertTrue(toggle.isEnabled)
+        for enabled in [true, false] {
+            view.performActionForItem(at: view.index(of: toggle))
+            processEvents(for: 0.1)
+            host.layoutSubtreeIfNeeded()
+            view.update()
+            XCTAssertEqual(toggle.state, enabled ? .on : .off)
+            XCTAssertEqual(editor.legacyMode, enabled)
+            XCTAssertEqual(AppDelegate(preferences: preferences).editor.legacyMode, enabled)
+            XCTAssertEqual(window.styleMask.contains(.titled), !enabled)
+            XCTAssertTrue(window.styleMask.contains(.resizable))
+            XCTAssertTrue(window.acceptsMouseMovedEvents)
+            XCTAssertTrue(window.contentView === host)
+            XCTAssertTrue(findPaper(in: host) === paper)
+            XCTAssertEqual(paper.superview is LegacyPaperFrame, enabled)
+            XCTAssertEqual(paper.enclosingScrollView?.verticalScroller is LegacyScroller, enabled)
+            XCTAssertTrue(editor.dirty && editor.canUndo && !editor.canRedo)
+            XCTAssertEqual(editor.selection?.bounds, selected)
+            XCTAssertEqual(editor.image, pixels)
+            XCTAssertEqual(editor.zoom, 4)
+            XCTAssertFalse(window.isVisible)
+        }
+        editor.undo()
+        XCTAssertFalse(editor.dirty)
+        editor.redo()
+        XCTAssertEqual(editor.image, pixels)
+        editor.dialog = .attributes
+        view.update()
+        XCTAssertFalse(toggle.isEnabled)
+    }
+
+    @MainActor func testLegacyWorkspaceGeometryOptionsAndPalette() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        editor.legacyMode = true
+        let host = NSHostingView(rootView: Workspace(editor: editor))
+        host.setFrameSize(NSSize(width: 640, height: 452))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let top = host.convert(.zero as NSPoint, from: paper)
+        XCTAssertEqual(top.x, 66, accuracy: 1)
+        XCTAssertEqual(host.isFlipped ? top.y : host.bounds.height - top.y, 47, accuracy: 1)
+        for tool in Tool.allCases {
+            editor.tool = tool
+            host.rootView = Workspace(editor: editor)
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(NSHostingView(rootView: LegacyToolIcon(tool: tool)).fittingSize,
+                           NSSize(width: 16, height: 16))
+            XCTAssertEqual(paper.frame.size, NSSize(width: 640, height: 480))
+        }
+        let swatch = SwatchInput(editor: editor, index: 16)
+        swatch.pick(right: true, count: 1)
+        XCTAssertEqual(editor.background, 0xffff0000)
+        swatch.pick(right: false, count: 1)
+        XCTAssertEqual(editor.foreground, 0xffff0000)
+        swatch.pick(right: false, count: 2)
+        XCTAssertEqual(editor.dialog, .swatch)
+        XCTAssertEqual(editor.colorIndex, 16)
+        editor.dialog = nil
+        for dialog in [Dialog.text, .attributes, .swatch, .transform] {
+            let sheet = NSHostingView(rootView: EditorDialog(editor: editor, dialog: dialog))
+            XCTAssertGreaterThan(sheet.fittingSize.height, 80)
+            XCTAssertLessThanOrEqual(sheet.fittingSize.width, 460)
+        }
+        XCTAssertEqual(NSHostingView(rootView: PasteSizeDialog(editor: editor)).fittingSize.width, 346)
+        for choice in [LegacyChoiceDraft.zoom(1), .horizontal] {
+            XCTAssertEqual(NSHostingView(rootView: LegacyChoiceDialog(editor: editor, draft: choice)).fittingSize.width, 260)
+        }
+        XCTAssertFalse(editor.dirty)
+        XCTAssertFalse(window.isVisible)
+    }
+
+    @MainActor func testLegacyToolIconsReplicatePixelsAtIntegerScales() async throws {
+        _ = NSApplication.shared
+        let tools = Tool.allCases
+        for scale in [1, 2, 4] {
+            for (index, tool) in tools.enumerated() {
+                let editor = Editor()
+                editor.legacyMode = true
+                editor.choose(tool)
+                // Center the scale transform on whole points, independent of display density.
+                let host = NSHostingView(rootView: LegacyToolbox(editor: editor)
+                    .frame(width: 56, height: 270).scaleEffect(CGFloat(scale))
+                    .frame(width: 56 * CGFloat(scale), height: 270 * CGFloat(scale)))
+                host.setFrameSize(host.fittingSize)
+                let window = window(for: host)
+                defer { window.close() }
+                let factor = scale * Int(window.backingScaleFactor)
+                let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 56 * factor,
+                    pixelsHigh: 270 * factor, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+                rep.size = host.bounds.size
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let grid = try XCTUnwrap(Bitmap(cg: try XCTUnwrap(rep.cgImage)))
+
+                func checkButton(_ i: Int, selected: Bool) {
+                    let glyph = LegacyToolIcon.bitmap(for: tools[i])
+                    let inset = selected ? 5 : 4
+                    let left = 4 + 25 * (i % 2), top = 25 * (i / 2)
+                    for y in 0..<25 {
+                        for x in 0..<25 {
+                            let u = (left + x) * factor, v = (top + y) * factor
+                            let pixel = grid[u, v]
+                            // Composite our drawing over the silver face or the selection checker.
+                            if (2...22).contains(x) && (2...22).contains(y) {
+                                let paper: UInt32 = selected && (x + y).isMultiple(of: 2) ? 0xffffffff : 0xffc0c0c0
+                                let ink = glyph[x - inset, y - inset]
+                                if pixel != (ink == 0 ? paper : ink) {
+                                    XCTFail("\(tools[i].rawValue) at \(x), \(y) at \(scale)×, selected \(selected)")
+                                    return
+                                }
+                            }
+                            for dy in 0..<factor {
+                                for dx in 0..<factor where grid[u + dx, v + dy] != pixel {
+                                    XCTFail("\(tools[i].rawValue) has a blended pixel at \(x), \(y) at \(scale)×")
+                                    return
+                                }
+                            }
+                        }
+                    }
+                }
+                checkButton(index, selected: true)
+                checkButton((index + 1) % tools.count, selected: false)
+            }
+        }
+    }
+
+    @MainActor func testLegacyPointerTipsAndRetinaImages() async throws {
+        _ = NSApplication.shared
+        let tips: [(Tool, Int, Int)] = [
+            (.pencil, 3, 14), (.brush, 7, 15), (.sample, 0, 13),
+            (.bucket, 1, 13), (.spray, 2, 4), (.zoom, 5, 5)
+        ]
+        for (tool, x, y) in tips {
+            let cursor = LegacyToolIcon.cursor(for: tool)
+            XCTAssertEqual(cursor.hotSpot, NSPoint(x: x, y: y), tool.rawValue)
+            XCTAssertEqual(cursor.image.size, NSSize(width: 16, height: 16))
+            let icon = LegacyToolIcon.bitmap(for: tool)
+            // On Retina, AppKit can report the backing width for both representations.
+            let images = cursor.image.representations.compactMap {
+                $0.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            }
+            for side in [16, 32] {
+                let rep = try XCTUnwrap(images.first { $0.width == side })
+                let image = try XCTUnwrap(Bitmap(cg: rep, preserveMask: true))
+                XCTAssertEqual(image, icon.stretched(width: side, height: side), tool.rawValue)
+            }
+        }
+    }
+
+    @MainActor func testLegacyAndNativeMenusDispatchShiftCommandRedo() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        let native = PaintMenu.make(for: editor)
+        let legacy = PaintMenu.legacyBar(for: editor)
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: [.command, .shift], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "Z", charactersIgnoringModifiers: "Z", isARepeat: false, keyCode: 6))
+        editor.click(15, 17)
+        let edited = editor.image
+        for bar in [native, legacy] {
+            editor.undo()
+            XCTAssertTrue(editor.canRedo)
+            let edit = try XCTUnwrap(bar.item(withTitle: "Edit")?.submenu)
+            edit.update()
+            XCTAssertTrue(edit.performKeyEquivalent(with: event))
+            XCTAssertEqual(editor.image, edited)
+            XCTAssertFalse(editor.canRedo)
+        }
+    }
+
+    @MainActor func testLegacyCanvasHandlesPreviewCancelResizeAndUndo() async throws {
+        _ = NSApplication.shared
+        let e = Editor()
+        e.legacyMode = true
+        let original = Bitmap(width: 100, height: 80)
+        e.reset(original)
+        e.background = 0xffff0000
+        let host = NSHostingView(rootView: PixelCanvas(editor: e))
+        host.setFrameSize(NSSize(width: 320, height: 240))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let frame = try XCTUnwrap(paper.superview as? LegacyPaperFrame)
+        func event(_ type: NSEvent.EventType, _ x: Int, _ y: Int) throws -> NSEvent {
+            let p = paper.convert(NSPoint(x: x, y: y), to: nil)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        frame.mouseDown(with: try event(.leftMouseDown, -2, -2))
+        frame.mouseDragged(with: try event(.leftMouseDragged, 25, 30))
+        XCTAssertNil(e.canvasPreviewSize)
+        frame.mouseUp(with: try event(.leftMouseUp, 25, 30))
+        frame.mouseDown(with: try event(.leftMouseDown, 101, 40))
+        frame.mouseDragged(with: try event(.leftMouseDragged, 74, 35))
+        XCTAssertEqual(e.canvasPreviewSize, CGSize(width: 74, height: 80))
+        XCTAssertEqual(e.image, original)
+        frame.rightMouseDown(with: try event(.rightMouseDown, 74, 35))
+        XCTAssertTrue(e.canPresent && !e.canUndo)
+        e.zoom = 2
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+        scroll.updatePaper()
+        frame.mouseDown(with: try event(.leftMouseDown, 201, 161))
+        frame.mouseDragged(with: try event(.leftMouseDragged, 235, 144))
+        XCTAssertEqual(e.canvasPreviewSize, CGSize(width: 117, height: 72))
+        frame.mouseUp(with: try event(.leftMouseUp, 235, 144))
+        XCTAssertEqual(e.image.width, 117)
+        XCTAssertEqual(e.image.height, 72)
+        XCTAssertEqual(e.image[116, 10], 0xffff0000)
+        e.undo()
+        XCTAssertEqual(e.image, original)
+        XCTAssertFalse(e.canUndo)
+    }
+
+    @MainActor func testLegacyScrollArrowsMoveOnlyTheirOwnAxis() async throws {
+        _ = NSApplication.shared
+        let editor = Editor()
+        editor.legacyMode = true
+        let host = NSHostingView(rootView: PixelCanvas(editor: editor))
+        host.setFrameSize(NSSize(width: 300, height: 240))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let scroll = try XCTUnwrap(paper.enclosingScrollView)
+        let horizontal = try XCTUnwrap(scroll.horizontalScroller as? LegacyScroller)
+        let vertical = try XCTUnwrap(scroll.verticalScroller as? LegacyScroller)
+        func click(_ bar: LegacyScroller, trailing: Bool) throws {
+            let point = trailing ? NSPoint(x: bar.bounds.width - 7, y: bar.bounds.height - 7) : NSPoint(x: 7, y: 7)
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: bar.convert(point, to: nil), modifierFlags: [],
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            bar.mouseDown(with: try event(.leftMouseDown))
+            bar.mouseUp(with: try event(.leftMouseUp))
+        }
+        try click(horizontal, trailing: true)
+        let right = scroll.contentView.bounds.origin
+        XCTAssertTrue(right.x > 0 && right.y == 0)
+        try click(vertical, trailing: true)
+        let down = scroll.contentView.bounds.origin
+        XCTAssertTrue(down.x == right.x && down.y > 0)
+        try click(horizontal, trailing: false)
+        try click(vertical, trailing: false)
+        XCTAssertEqual(scroll.contentView.bounds.origin, NSPoint.zero)
+        XCTAssertFalse(editor.dirty)
+    }
+
     @MainActor func testDialogLayoutsDoNotApplyDrafts() async {
         _ = NSApplication.shared
         let editor = Editor()
@@ -312,6 +582,351 @@ final class ViewTests: XCTestCase {
         editor.undo()
         XCTAssertEqual(editor.image, blank)
         XCTAssertFalse(window.isVisible)
+    }
+
+    @MainActor func testTextPreviewKeepsItsPixelsOnInsertionAndZoom() async throws {
+        let editor = Editor()
+        let paper = Paper(editor)
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 560, height: 500))
+        host.addSubview(paper)
+        let window = window(for: host)
+        defer { window.close() }
+
+        func capture(_ area: CGRect) throws -> Bitmap {
+            let rep = try XCTUnwrap(paper.bitmapImageRepForCachingDisplay(in: area))
+            paper.cacheDisplay(in: area, to: rep)
+            return try XCTUnwrap(Bitmap(cg: try XCTUnwrap(rep.cgImage)))
+        }
+
+        for legacy in [false, true] {
+            for (opaque, mono) in [(false, false), (true, false), (true, true), (false, true)] {
+                let blank = Bitmap(width: 132, height: 118, color: mono ? 0xffffffff : 0xffcceeff)
+                editor.reset(blank, depth: mono ? .monochrome : .trueColor)
+                editor.legacyMode = legacy
+                editor.choose(.text)
+                editor.foreground = mono ? 0xff555555 : 0xff990000
+                editor.background = mono ? 0xffbbbbbb : 0xffffff99
+                editor.opaque = opaque
+                editor.stroke(from: .init(7, 6), to: .init(107, 112))
+                editor.textDraft?.size = opaque ? "21" : "11"
+                editor.textDraft?.underline = !opaque
+                editor.textDraft?.bold = mono
+                editor.textDraft?.italic = mono
+                paper.refresh()
+                let view = try XCTUnwrap(paper.subviews.compactMap { $0 as? NSTextView }.first)
+                view.insertText("Meet at the pier\nFriday at sunset", replacementRange: view.selectedRange())
+                // Hide the blinking caret and exclude the box frame and handles.
+                window.makeFirstResponder(paper)
+                let area = try XCTUnwrap(editor.textInterior).insetBy(dx: 2, dy: 2)
+                func sample(_ zoom: Int) throws -> Bitmap {
+                    editor.zoom = zoom
+                    paper.setFrameSize(NSSize(width: blank.width * zoom, height: blank.height * zoom))
+                    paper.refresh()
+                    paper.layoutSubtreeIfNeeded()
+                    let scale = CGFloat(zoom)
+                    return try capture(area.applying(CGAffineTransform(scaleX: scale, y: scale)))
+                }
+                let original = try sample(1)
+                let enlarged = try sample(4)
+                XCTAssertEqual(Set(original.pixels).count, 2)
+                XCTAssertTrue(original.stretched(width: enlarged.width, height: enlarged.height) == enlarged)
+                XCTAssertTrue(editor.image == blank)
+                XCTAssertTrue(editor.commitText())
+                XCTAssertTrue(try sample(4) == enlarged)
+                XCTAssertTrue(try sample(1) == original)
+                editor.undo()
+                XCTAssertTrue(editor.image == blank)
+            }
+        }
+    }
+
+    @MainActor func testTextSelectionStaysOverTheWrappedWord() async throws {
+        let editor = Editor()
+        editor.reset(Bitmap(width: 100, height: 80))
+        editor.choose(.text)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close() }
+        editor.stroke(from: .init(7, 5), to: .init(71, 70))
+        paper.refresh()
+        let view = try XCTUnwrap(paper.subviews.compactMap { $0 as? NSTextView }.first)
+        view.insertText("Meet at the pier\nFriday at sunset", replacementRange: view.selectedRange())
+        let word = NSRange(location: 12, length: 4)
+        view.setSelectedRange(word)
+        let manager = try XCTUnwrap(view.layoutManager)
+        let container = try XCTUnwrap(view.textContainer)
+        manager.ensureLayout(for: container)
+        let glyphs = manager.glyphRange(forCharacterRange: word, actualCharacterRange: nil)
+        let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
+        let origin = view.textContainerOrigin
+        let selected = paper.convert(rect.offsetBy(dx: origin.x, dy: origin.y), from: view)
+        XCTAssertTrue(editor.commitText())
+
+        // The narrow box puts just “pier” on line two. Its pixels must lie
+        // under the native selection, at the same offset as a standalone word.
+        let standalone = Editor()
+        standalone.reset(Bitmap(width: 100, height: 80))
+        standalone.choose(.text)
+        standalone.stroke(from: .init(7, 19), to: .init(71, 70))
+        standalone.textDraft?.text = "pier"
+        XCTAssertTrue(standalone.commitText())
+        let reference = standalone.image
+        let result = editor.image
+        let ink = reference.pixels.indices.filter { reference.pixels[$0] == standalone.foreground }
+        XCTAssertFalse(ink.isEmpty)
+        XCTAssertTrue(ink.allSatisfy {
+            selected.contains(CGPoint(x: $0 % result.width, y: $0 / result.width)) &&
+                result.pixels[$0] == reference.pixels[$0]
+        })
+    }
+
+    @MainActor private func mouseEvent(in paper: Paper, _ type: NSEvent.EventType, _ pt: NSPoint) throws -> NSEvent {
+        let window = try XCTUnwrap(paper.window)
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: paper.convert(pt, to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+    }
+
+    @MainActor func testEightTextHandlesKeepTypingFocusAndSelectionAtBothZoomLimits() async throws {
+        let previous = NSCursor.current
+        defer { previous.set() }
+        let editor = Editor()
+        let blank = Bitmap(width: 100, height: 72)
+        editor.reset(blank)
+        editor.choose(.text)
+        let host = NSHostingView(rootView: PixelCanvas(editor: editor))
+        host.setFrameSize(NSSize(width: 860, height: 640))
+        let window = window(for: host)
+        defer { window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+
+        for legacy in [false, true] {
+            editor.legacyMode = legacy
+            for zoom in [1, 8] {
+                editor.zoom = zoom
+                scroll.updatePaper()
+                let z = CGFloat(zoom)
+                for x in -1...1 {
+                    for y in -1...1 where x != 0 || y != 0 {
+                        editor.stroke(from: .init(16, 16), to: .init(80, 56))
+                        scroll.updatePaper()
+                        let view = try XCTUnwrap(paper.subviews.compactMap { $0 as? NSTextView }.first)
+                        view.insertText("a test", replacementRange: view.selectedRange())
+                        let selection = NSRange(location: 2, length: 4)
+                        view.setSelectedRange(selection)
+                        let frame = view.frame
+                        let middle = NSPoint(x: frame.midX, y: frame.midY)
+                        XCTAssertTrue(paper.hitTest(paper.convert(middle, to: paper.superview)) === view)
+
+                        // Grab the visible square off center, then move on both axes.
+                        let start = NSPoint(x: [frame.minX - 1, frame.midX, frame.maxX + 1][x + 1],
+                                            y: [frame.minY - 1, frame.midY, frame.maxY + 1][y + 1])
+                        let end = NSPoint(x: start.x + 5 * z, y: start.y + 3 * z)
+                        let target = try XCTUnwrap(paper.hitTest(paper.convert(start, to: paper.superview)))
+                        XCTAssertTrue(target === paper)
+                        let action = TextBoxAction.resize(horizontal: x, vertical: y)
+                        paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, start))
+                        XCTAssertTrue(NSCursor.current === action.cursor)
+                        target.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
+                        XCTAssertEqual(editor.textDragAction, action)
+                        target.mouseDragged(with: try mouseEvent(in: paper, .leftMouseDragged, end))
+                        let box = CGRect(x: x < 0 ? 21 : 16, y: y < 0 ? 19 : 16,
+                                         width: 64 + 5 * x, height: 40 + 3 * y)
+                        XCTAssertEqual(editor.textInterior, box)
+                        XCTAssertEqual(view.frame, box.applying(CGAffineTransform(scaleX: z, y: z)))
+                        target.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, end))
+                        XCTAssertFalse(editor.hasActiveGesture)
+                        XCTAssertTrue(window.firstResponder === view)
+                        XCTAssertEqual(view.selectedRange(), selection)
+                        view.insertText("box", replacementRange: view.selectedRange())
+                        XCTAssertEqual(editor.textDraft?.text, "a box")
+                        XCTAssertEqual(editor.image, blank)
+                        XCTAssertTrue(editor.past.isEmpty)
+                        editor.cancel()
+                        scroll.updatePaper()
+                        XCTAssertNil(view.superview)
+                        XCTAssertTrue(paper.subviews.allSatisfy { !($0 is TextBoxHandle) })
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor func testTextBordersMoveTheLiveEditorInBothLayoutsAndAfterScrolling() async throws {
+        let editor = Editor()
+        let blank = Bitmap(width: 200, height: 110)
+        editor.reset(blank)
+        editor.choose(.text)
+        let host = NSHostingView(rootView: PixelCanvas(editor: editor))
+        host.setFrameSize(NSSize(width: 900, height: 655))
+        let window = window(for: host)
+        let previous = NSCursor.current
+        defer { previous.set(); window.close() }
+        let paper = try XCTUnwrap(findPaper(in: host))
+        let scroll = try XCTUnwrap(paper.enclosingScrollView as? CanvasScrollView)
+
+        for legacy in [false, true] {
+            editor.legacyMode = legacy
+            for zoom in [1, 8] {
+                editor.zoom = zoom
+                scroll.updatePaper()
+                if zoom == 8 {
+                    scroll.documentView?.scroll(NSPoint(x: 320, y: 80))
+                    XCTAssertGreaterThan(paper.visibleRect.minX, 0)
+                }
+                let z = CGFloat(zoom)
+                let box = CGRect(x: 60, y: 32, width: 72, height: 44)
+                let frame = box.applying(CGAffineTransform(scaleX: z, y: z))
+                let borders = [
+                    NSPoint(x: frame.minX + 16 * z, y: frame.minY + 1),
+                    NSPoint(x: frame.minX + 16 * z, y: frame.maxY - 1),
+                    NSPoint(x: frame.minX - 2, y: frame.minY + 11 * z),
+                    NSPoint(x: frame.maxX + 2, y: frame.minY + 11 * z)
+                ]
+                for start in borders {
+                    editor.stroke(from: .init(60, 32), to: .init(132, 76))
+                    scroll.updatePaper()
+                    let view = try XCTUnwrap(window.firstResponder as? NSTextView)
+                    view.insertText("one two", replacementRange: view.selectedRange())
+                    let selected = NSRange(location: 4, length: 3)
+                    view.setSelectedRange(selected)
+                    let target = try XCTUnwrap(paper.hitTest(paper.convert(start, to: paper.superview)))
+                    XCTAssertTrue(target === paper)
+                    paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, start))
+                    XCTAssertTrue(NSCursor.current === TextBoxAction.move.cursor)
+                    let end = NSPoint(x: start.x + 7 * z, y: start.y + 5 * z)
+                    target.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
+                    XCTAssertEqual(editor.textDragAction, .move)
+                    target.mouseDragged(with: try mouseEvent(in: paper, .leftMouseDragged, end))
+                    XCTAssertEqual(view.frame, frame.offsetBy(dx: 7 * z, dy: 5 * z))
+                    target.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, end))
+                    XCTAssertNil(editor.textDragAction)
+                    XCTAssertEqual(editor.textInterior, box.offsetBy(dx: 7, dy: 5))
+                    XCTAssertTrue(window.firstResponder === view)
+                    XCTAssertEqual(view.selectedRange(), selected)
+                    let inside = NSPoint(x: view.frame.midX, y: view.frame.midY)
+                    paper.mouseMoved(with: try mouseEvent(in: paper, .mouseMoved, inside))
+                    XCTAssertTrue(NSCursor.current === NSCursor.iBeam)
+                    XCTAssertTrue(paper.hitTest(paper.convert(inside, to: paper.superview)) === view)
+                    view.insertText("more", replacementRange: view.selectedRange())
+                    XCTAssertEqual(editor.textDraft?.text, "one more")
+                    XCTAssertEqual(editor.image, blank)
+                    XCTAssertTrue(editor.past.isEmpty)
+                    editor.cancel()
+                    scroll.updatePaper()
+                }
+            }
+        }
+    }
+
+    @MainActor func testTextMoveFromShortBorderCanBeCanceledAndResizedToRewrap() async throws {
+        let editor = Editor()
+        editor.reset(Bitmap(width: 200, height: 110))
+        editor.choose(.text)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        let previous = NSCursor.current
+        defer { previous.set(); window.close() }
+        editor.click(20, 20)
+        paper.refresh()
+        let view = try XCTUnwrap(window.firstResponder as? NSTextView)
+        let original = view.frame
+        view.insertText("Hi", replacementRange: view.selectedRange())
+
+        // Even a click-sized box has a gap between the top left and left grips.
+        let start = NSPoint(x: 20, y: 23)
+        let end = NSPoint(x: 60, y: 43)
+        let hit = try XCTUnwrap(paper.hitTest(paper.convert(start, to: paper.superview)))
+        XCTAssertTrue(hit === paper)
+        hit.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
+        XCTAssertEqual(editor.textDragAction, .move)
+        hit.mouseDragged(with: try mouseEvent(in: paper, .leftMouseDragged, end))
+        XCTAssertEqual(view.frame, original.offsetBy(dx: 40, dy: 20))
+        hit.rightMouseDown(with: try mouseEvent(in: paper, .rightMouseDown, end))
+        hit.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, end))
+        XCTAssertEqual(view.frame, original)
+        XCTAssertTrue(window.firstResponder === view)
+        XCTAssertEqual(view.string, "Hi")
+
+        hit.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, start))
+        hit.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, end))
+        let moved = view.frame
+        view.insertText(" from here", replacementRange: view.selectedRange())
+        paper.refresh()
+        let manager = try XCTUnwrap(view.layoutManager)
+        let container = try XCTUnwrap(view.textContainer)
+        manager.ensureLayout(for: container)
+        let wrapped = manager.usedRect(for: container).height
+        let edge = NSPoint(x: view.frame.maxX, y: view.frame.midY)
+        paper.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, edge))
+        paper.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, NSPoint(x: edge.x + 80, y: edge.y)))
+        manager.ensureLayout(for: container)
+        XCTAssertLessThan(manager.usedRect(for: container).height, wrapped)
+        XCTAssertEqual(view.frame.origin, moved.origin)
+        XCTAssertEqual(editor.textDraft?.text, "Hi from here")
+        XCTAssertTrue(editor.past.isEmpty)
+    }
+
+    @MainActor func testTextCursorArrowsFollowTheSelectedAxes() async throws {
+        _ = NSApplication.shared
+        XCTAssertTrue(TextBoxAction.resize(horizontal: 1, vertical: 0).cursor === NSCursor.resizeLeftRight)
+        XCTAssertTrue(TextBoxAction.resize(horizontal: 0, vertical: -1).cursor === NSCursor.resizeUpDown)
+        // Check the drawn arrow shafts in top-left bitmap coordinates. This
+        // catches a flipped diagonal even if the two cursor objects are distinct.
+        func hasInk(_ action: TextBoxAction, _ dx: Int, _ dy: Int) throws -> Bool {
+            let cursor = action.cursor
+            let data = try XCTUnwrap(cursor.image.tiffRepresentation)
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
+            let bitmap = try XCTUnwrap(Bitmap(cg: try XCTUnwrap(rep.cgImage), preserveMask: true))
+            let scale = CGFloat(bitmap.width) / cursor.image.size.width
+            let x = Int((cursor.hotSpot.x + CGFloat(dx)) * scale)
+            let y = Int((cursor.hotSpot.y + CGFloat(dy)) * scale)
+            return bitmap[x, y] != 0 && bitmap[x, y] & 0xff < 128
+        }
+        for x in [-1, 1] {
+            XCTAssertTrue(try hasInk(.move, 7 * x, 0))
+            XCTAssertTrue(try hasInk(.move, 0, 7 * x))
+            for y in [-1, 1] {
+                let grip = TextBoxAction.resize(horizontal: x, vertical: y)
+                XCTAssertTrue(try hasInk(grip, 4 * x, 4 * y))
+                XCTAssertFalse(try hasInk(grip, 4 * x, -4 * y))
+            }
+        }
+    }
+
+    @MainActor func testEscapeDuringTextResizeAtCanvasEdgeKeepsTheDraft() async throws {
+        let editor = Editor()
+        editor.reset(Bitmap(width: 120, height: 80))
+        editor.choose(.text)
+        let paper = Paper(editor)
+        let window = window(for: paper)
+        defer { window.close() }
+        editor.stroke(from: .init(0, 0), to: .init(120, 80))
+        paper.refresh()
+        let view = try XCTUnwrap(window.firstResponder as? NSTextView)
+        view.insertText("Keep", replacementRange: view.selectedRange())
+        let frame = view.frame
+        let corner = NSPoint(x: 1, y: 1)
+        let target = try XCTUnwrap(paper.hitTest(paper.convert(corner, to: paper.superview)))
+        XCTAssertTrue(target === paper)
+        let destination = NSPoint(x: 21, y: 11)
+        target.mouseDown(with: try mouseEvent(in: paper, .leftMouseDown, corner))
+        target.mouseDragged(with: try mouseEvent(in: paper, .leftMouseDragged, destination))
+        XCTAssertEqual(view.frame, CGRect(x: 20, y: 10, width: 100, height: 70))
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1B}",
+            charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        view.keyDown(with: escape)
+        target.mouseUp(with: try mouseEvent(in: paper, .leftMouseUp, destination))
+        XCTAssertEqual(view.frame, frame)
+        XCTAssertTrue(window.firstResponder === view)
+        view.insertText(" typing", replacementRange: view.selectedRange())
+        XCTAssertEqual(editor.textDraft?.text, "Keep typing")
+        view.keyDown(with: escape)
+        XCTAssertNil(editor.textDraft)
+        XCTAssertNil(view.superview)
+        XCTAssertFalse(editor.dirty)
     }
 
     @MainActor private func processEvents(for interval: TimeInterval) {
@@ -825,8 +1440,17 @@ private final class TrackpadEvent: NSEvent {
 
 extension ViewTests {
     @MainActor func testTrackpadResponderReplay() async throws {
+        try replayTrackpad(legacy: false)
+    }
+
+    @MainActor func testLegacyTrackpadResponderReplay() async throws {
+        try replayTrackpad(legacy: true)
+    }
+
+    @MainActor private func replayTrackpad(legacy: Bool) throws {
         _ = NSApplication.shared
         let editor = Editor()
+        editor.legacyMode = legacy
         let original = editor.image
         editor.click(207, 131)
         editor.selectAll()

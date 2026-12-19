@@ -11,7 +11,11 @@ Paint4Mac is a native Mac bitmap editor inspired by Paint in Windows 95. Draw pi
 [![Intel and Apple Silicon](https://img.shields.io/badge/Mac-Intel%20%7C%20Apple%20Silicon-2764aa)](#download)
 [![MIT license](https://img.shields.io/github/license/tidus4400/Paint4Mac)](LICENSE)
 
-[Installation](#installation) · [Features](#features) · [Quick start](#quick-start) · [User guide](Documentation/UserGuide.md) · [Build from source](#build-from-source) · [Changelog](CHANGELOG.md)
+[Installation](#installation) · [Legacy Mode](#legacy-mode) · [Features](#features) · [Quick start](#quick-start) · [User guide](Documentation/UserGuide.md) · [Build from source](#build-from-source) · [Changelog](CHANGELOG.md)
+
+![Paint4Mac in Legacy Mode with the Brush selected and a pixel-art sunset over Echo Lake on the canvas](Documentation/Screenshots/legacy-workspace.png)
+
+*Paint4Mac starts in the Mac layout. Choose **View → Legacy Mode** for the workspace shown above.*
 
 ## Installation
 
@@ -52,10 +56,23 @@ brew upgrade --cask paint4mac
 
 Starting with v0.1.8, releases require a Developer ID signature and Apple notarization. Both the ZIP and the disk image contain the same app with Apple’s ticket attached, so macOS can check it offline. [Earlier releases](https://github.com/tidus4400/Paint4Mac/releases) may lack a ticket. If macOS blocks the app, verify the download source and follow [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
 
+## Legacy Mode
+
+Select a tool on the left and pick its settings just below the toolbox. Click a swatch in the two-row color box to set the foreground, or right-click to set the background. Drag a blue handle on the right or bottom edge of the canvas to resize the drawing.
+
+![Editing the Echo Lake caption in Legacy Mode with the floating Fonts toolbar and eight resize handles](Documentation/Screenshots/legacy-text.png)
+
+Choose **Text** and drag a box to add a caption. Use **View → Text Toolbar** to show the floating **Fonts** window in Legacy Mode. In either layout, drag the box border to move the caption or a handle to change its width. The words wrap as you resize. Press **⌘Return** to insert the caption into the bitmap.
+
+Choose **View → Legacy Mode** again between edits to return to the Mac layout. Your drawing, selection, zoom and undo history stay in place. Paint4Mac remembers your layout next time you open it.
+
+[More about Legacy Mode](Documentation/UserGuide.md#legacy-mode) · [Moving and resizing text](Documentation/UserGuide.md#moving-and-resizing-text)
+
 ## Features
 
 | Task | What you can do |
 | --- | --- |
+| [Switch layouts](Documentation/UserGuide.md#legacy-mode) | Choose **View → Legacy Mode** for a Windows 95-style workspace with compact tools, in-window menus and a two-row color box. Switch back at any time between edits. |
 | [Draw and paint](Documentation/UserGuide.md#drawing-tools) | Use a one-pixel pencil, four brush tips, an airbrush, an eraser, fills, lines, two-bend curves, shapes and text boxes. |
 | [Work with color](Documentation/UserGuide.md#colors-and-palettes) | Pick colors from the canvas, edit 28 swatches, exchange Windows palettes and draw in black and white. |
 | [Edit a selection](Documentation/UserGuide.md#selections-and-pasting) | Choose **Select** for a rectangle or **Free selection** to trace a shape. Drag a handle to resize, Shift-drag to stamp copies or right-click for editing commands. Undo or redo up to three edits. |
@@ -66,8 +83,8 @@ Starting with v0.1.8, releases require a Developer ID signature and Apple notari
 ## Quick start
 
 1. Launch Paint4Mac. Start on the blank white canvas or press **⌘O** to open an image.
-2. Choose **Brush** in the left toolbox. Pick a tip and size in the top bar, click a color at the bottom, then drag on the canvas.
-3. Choose **Text**, drag a box for the words, type a caption and press **⌘Return** to insert it. Use **⌘Z** to undo.
+2. Choose **Brush** in the left toolbox. Pick a tip and size in the top bar or below the toolbox in Legacy Mode. Click a color at the bottom, then drag on the canvas.
+3. Choose **Text**, drag a box and type a caption. Drag the border to move it or a handle to resize the box. Zoom in to check the lettering pixel by pixel. Press **⌘Return** to insert it as shown and **⌘Z** to undo.
 4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format.
 
 With **Curve**, click the start and end pixels separately or drag between them. Then click or drag twice to bend the line.
@@ -99,4 +116,4 @@ If you already have a checkout, run `Scripts/build.sh` from its root to build yo
 
 ## About Paint4Mac
 
-Paint4Mac is an independent, [MIT-licensed](LICENSE) project built with SwiftUI and AppKit. It follows a [clean-room process](CONTRIBUTING.md#clean-room-development) based on [observations of Windows 95 Paint](Documentation/Behavior.md). The project uses original code and artwork and has no affiliation with Microsoft.
+Paint4Mac is an independent, [MIT-licensed](LICENSE) project built with SwiftUI and AppKit. It follows a [clean-room process](CONTRIBUTING.md#clean-room-development) based on [observations of Windows 95 Paint](Documentation/Behavior.md). The 16 Legacy Mode tool icons are original Paint4Mac drawings on a 16 × 16 grid. The project has no affiliation with Microsoft.

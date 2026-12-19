@@ -4,6 +4,11 @@ struct PasteSizeDialog: View {
     let editor: Editor
 
     var body: some View {
+        if editor.legacyMode { LegacyPasteDialog(editor: editor) }
+        else { macBody }
+    }
+
+    private var macBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Enlarge the canvas to fit the image?").font(.headline)
             Text("Keeping the current size clips pixels outside the canvas.")
@@ -33,6 +38,11 @@ struct EditorDialog: View {
     private var input: DialogDraft.Input { draft.validate(in: editor) }
 
     var body: some View {
+        if editor.legacyMode { LegacyEditorDialog(editor: editor, draft: $draft, previewFont: previewFont) }
+        else { macBody }
+    }
+
+    private var macBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(dialog.rawValue).font(.headline)
             switch dialog {

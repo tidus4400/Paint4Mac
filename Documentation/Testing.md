@@ -9,7 +9,7 @@ Test the same revision on **Intel** and **Apple Silicon**. Run the commands belo
 Run the selection and trackpad checks against the same proposed changes in both isolated guests, including for documentation commits. Rebuild if the tested source changes. Record the version, architecture and results for each guest before committing.
 
 - Exercise both **Select** and **Free selection**. Run `EditorSelectionTests` and the graphical canvas tests. Check movement, duplication, mask boundaries, clearing, cancellation, undo and redo.
-- Replay the full trackpad simulation through the canvas responder chain. Cover 34 magnification events, eight precise scroll events and a two-axis pan. Check gradual and fast zoom, reversal, cancellation, 100% and 800% limits, pointer drift, canvas edges and momentum. Keep the selection and undo history intact. The replay in `ViewTests.testTrackpadResponderReplay` runs 174 assertions.
+- Replay the full trackpad simulation through the canvas responder chain. Cover 34 magnification events, eight precise scroll events and a two-axis pan. Check gradual and fast zoom, reversal, cancellation, 100% and 800% limits, pointer drift, canvas edges and momentum. Keep the selection and undo history intact. `ViewTests.testTrackpadResponderReplay` and `ViewTests.testLegacyTrackpadResponderReplay` each run 174 assertions.
 - Keep graphical events local to the test view. If either guest fails or is unavailable, resolve the issue before committing. A post-push run cannot replace these checks.
 
 In each isolated guest with a graphical session and Xcode, run the focused suites or the full graphical suite below. Confirm that no cases were skipped. These tests are also part of both native jobs on every push and release tag.
@@ -119,6 +119,20 @@ Use a separate guest for each architecture. See the [user guide](UserGuide.md) f
 9. Cancel **Open** with unsaved edits. Choose **Paste From…** and insert an image larger than the drawing. Try **Cancel**, **Keep Size** and **Enlarge** separately. Undo each accepted paste in one step. Use **Save As…** to select each BMP depth, including a canceled attempt.
 10. Use **Save Colors…** to export a temporary palette. Change a swatch, then reload the saved palette. Check the original colors return and the document stays open. Repeat with the color box hidden. On Big Sur, check the **Insert** button and palette instructions in the older file panels.
 
+### Legacy Mode
+
+In each disposable Mac guest, start with the Mac layout and choose **View → Legacy Mode**. Check the following against the [measured workspace](Behavior.md#windows-95-workspace-measurements).
+
+1. At a window size of 640 × 452 points, check the blue title strip, six menu headings, two-column toolbox, color box and three status fields. The first canvas pixel should be at (66,47). Check both scrollbar arrows and dragging the thumbs.
+2. Select all 16 tools. Check the presets, clicked and right-clicked colors, double-click editing, **Options → Draw Opaque**, movable Fonts and Thumbnail panels and **View → Zoom → Custom…**. Type underlined text, insert it and undo.
+3. Resize a 100 × 80 image using each of the three solid handles. Check Escape before release, background fill on enlargement and undo after a crop. A selection hides the canvas handles.
+4. With an edited selection at 4×, turn Legacy Mode off in the in-window View menu. Check the same image, selection, zoom and history. Repeat with the Mac menu bar, quit and relaunch to verify the preference. Check the title buttons including canceling close with unsaved edits.
+5. Run the Finder regression in both layouts. The custom drawing area and menu strip must leave native document handling, file panels and keyboard shortcuts working.
+
+For the [tool buttons](Behavior.md#tool-buttons), hold Brush, release it and press it again. Its symbol moves two points right and down while held and one point when selected. The checkered background appears only after release. Repeat with Line. Check that the pencil and eyedropper tips mark the pixel under the pointer.
+
+`ViewTests.testLegacyToolIconsReplicatePixelsAtIntegerScales` renders all 16 raised and selected buttons at 1×, 2× and 4×. It compares each face with the original Paint4Mac drawing over silver or the selection checker, including the one-pixel shift on selection. It also checks every enlarged pixel block across each 25 × 25 button for uniform color. `testLegacyPointerTipsAndRetinaImages` checks the six custom cursor hotspots and both image sizes.
+
 ## Development coverage
 
 The [zoom feature test run](https://github.com/tidus4400/Paint4Mac/actions/runs/49927824839) passed all 127 Swift tests, 10 release checks and the packaged Finder tests on each native architecture. A temporary runner also exercised all nine graphical cases in each local guest, including wheel input and simulated pinch deltas on a scrolled canvas.
@@ -150,6 +164,10 @@ swift test --filter 'WindowsRasterTests|WindowsCurveTests|StrokeReferenceTests|W
 - In each guest, `ViewTests` also sends AppKit events near pixel edges at 100% and 800%, checks sampling on release and canceled spray, exercises all eight resize handles with each selection tool and validates the selection menu. As a manual check, change Paper and Draw Opaque after moving a selection, then Shift-drag it and undo once.
 - `WindowsToolTests` and `EditorGestureTests` replay tool choices, buttons, pointer motion, selection masks, document history and draft handling. Airbrush checks the tap limit and radius. A repeatable random stream in `StrokeReferenceTests` verifies that the spray can reach each rim. Text checks box dimensions, ink counts, line spacing, wrapping, color changes, cancellation and undo with the installed Mac fonts.
 - In both isolated Mac guests, run `ViewTests` as described above. The graphical cases exercise separate Curve clicks and a held drag through AppKit at 100% and 800%, including input near a pixel edge. They also check that a held Airbrush adds ink and stops on release, and that typing two lines in a dragged text box survives a zoom change before switching tools.
+- In both layouts at 100% and 800%, hover over the four text box borders, all eight handles and the text. Expect a four-way move arrow between handles, horizontal or vertical arrows at the side handles, matching diagonals at the corners and an I-beam over the text. Repeat after scrolling.
+- Select a word and drag each border. Check that the box and text move together, stop at the canvas edges and retain the selection. Narrow the box to wrap a line, then replace the word. Try moving a box up from the bottom to reveal clipped lines. Press Escape during a move or resize to restore the previous bounds. With opaque and transparent backgrounds, insert with ⌘Return and check that only the destination changed. Undo once to restore the drawing.
+- Repeat the [two-line Arial sample](Behavior.md#text-measurements) at 8 and 16 pt in both layouts. Zoom from 100% to 400% and back with a word selected. Check the caret and selection stay on the word. Deselect it, click outside and compare the lettering before and after insertion, excluding the caret, frame and handles. The pixels and line breaks should stay fixed. `ViewTests` compares the box interior at both zooms. `EditorTextTests` checks line placement, wrapping and solid colors using the installed fonts. Individual glyph shapes can differ from Windows.
+- In a black-and-white drawing, choose two gray patterns for Ink and Paper. Move the box one pixel and check that the pattern lines up with the canvas after insertion. Repeat with Draw Opaque off.
 
 For Curve, use the thinnest pen and clear the canvas between checks. Compare x = 10 to x = 70 on row 30. A held drag leaves 60 pixels. Separate clicks leave 61 pixels and two bends to place. For the 46-pixel [Windows loop preview](Behavior.md#curve-clicks-and-drags), drag from x = 10 to x = 70 and back to x = 10 before releasing, then click x = 70. Check Escape during each draft and one undo after completion.
 

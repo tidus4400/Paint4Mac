@@ -1,6 +1,41 @@
 import SwiftUI
 import PaintCore
 
+/// The legacy Zoom and Flip/Rotate dialogs hold a single choice until OK.
+enum LegacyChoiceDraft: Equatable {
+    case zoom(Int), horizontal, vertical, rotate(Int)
+
+    var title: String {
+        if case .zoom = self { return "Custom Zoom" }
+        return "Flip and Rotate"
+    }
+
+    var options: [Self] {
+        if case .zoom = self { return Editor.scales.map(Self.zoom) }
+        return [.horizontal, .vertical, .rotate(1), .rotate(2), .rotate(3)]
+    }
+
+    var label: String {
+        switch self {
+        case .zoom(let scale): return "\(100 * scale)%"
+        case .horizontal: return "Flip horizontal"
+        case .vertical: return "Flip vertical"
+        case .rotate(let turns): return "Rotate by \(turns * 90)°"
+        }
+    }
+
+    func apply(to editor: Editor) {
+        guard options.contains(self) else { return }
+        switch self {
+        case .zoom(let scale): editor.zoom = scale
+        case .horizontal: editor.transform { $0.flipped(horizontal: true) }
+        case .vertical: editor.transform { $0.flipped(horizontal: false) }
+        case .rotate(let turns): editor.transform { $0.rotated(quarterTurns: turns) }
+        }
+        editor.sheet = nil
+    }
+}
+
 /// Drawings have pixel dimensions only. Use a fixed 96 pixels per inch for
 /// physical units, independent of the display scale and current zoom.
 enum CanvasUnit: String, CaseIterable {
@@ -35,12 +70,14 @@ enum CanvasUnit: String, CaseIterable {
 
 /// Edits stay in the sheet or live text box until the user accepts a valid draft.
 struct DialogDraft {
+    static let textLimit = 4096
     let dialog: Dialog
     var text = ""
     var family = "Helvetica"
     var size = "11"
     var bold = false
     var italic = false
+    var underline = false
     var width: String
     var height: String
     private(set) var unit = CanvasUnit.pixels
@@ -84,6 +121,11 @@ struct DialogDraft {
         unit = next
     }
 
+    mutating func restoreDefaultDimensions() {
+        width = unit.display(640)
+        height = unit.display(480)
+    }
+
     struct Transform {
         let width, height, dx, dy, outputWidth, outputHeight: Int
     }
@@ -114,7 +156,7 @@ struct DialogDraft {
             guard let size = Int(size), (1...512).contains(size) else {
                 return .unavailable("Use a font size from 1 to 512.")
             }
-            guard text.utf16.count <= 4096 else { return .unavailable("Insert a shorter block of text.") }
+            guard text.utf16.count <= Self.textLimit else { return .unavailable("Insert a shorter block of text.") }
             return text.isEmpty ? .unavailable(nil) : .text(size: size)
         case .attributes:
             guard let dimensions else { return .unavailable(limit) }
@@ -149,7 +191,7 @@ struct DialogDraft {
         switch validate(in: editor) {
         case .unavailable: return
         case .text(let size):
-            editor.addText(text, family: family, size: size, bold: bold, italic: italic)
+            editor.addText(text, family: family, size: size, bold: bold, italic: italic, underline: underline)
         case .attributes(let width, let height):
             editor.setAttributes(width: width, height: height, monochrome: monochrome)
         case .transform(let plan):
@@ -165,30 +207,5 @@ struct DialogDraft {
             editor.foreground = rgb
         }
         editor.dialog = nil
-    }
-}
-
-/// The text tool reports both pointer pixels. The editable interior and the
-/// opaque paper stop just before the right and lower edges.
-struct CanvasTextLayout {
-    let font: NSFont
-    let paragraph: NSParagraphStyle
-    let lineHeight: CGFloat
-    let options: NSString.DrawingOptions = [.usesLineFragmentOrigin]
-
-    init(family: String, size: Int, bold: Bool, italic: Bool, zoom: Int = 1) {
-        font = DialogDraft.textFont(family: family, size: CGFloat(size * zoom), bold: bold, italic: italic)
-        let native = NSLayoutManager().defaultLineHeight(for: font)
-        // The default 8 pt sample advances by 14 drawing pixels per line.
-        lineHeight = max(native, ceil(CGFloat(size) * 1.25) * CGFloat(zoom))
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = lineHeight - native
-        paragraph = style
-    }
-
-    func attributed(_ string: String, color: NSColor) -> NSAttributedString {
-        NSAttributedString(string: string, attributes: [
-            .font: font, .foregroundColor: color, .paragraphStyle: paragraph
-        ])
     }
 }

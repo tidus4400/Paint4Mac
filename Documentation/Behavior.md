@@ -83,6 +83,15 @@ The two lines of “hi” above used columns 12–18 and rows 13–20 and 27–3
 
 A click at (10,10) and a drag to (19,13) both started a 25 × 14 editable area. A wider drag to (50,14) gave 40 × 14. A taller drag to (12,50) gave 25 × 40. In a click-sized box, ten repetitions of “hi” wrapped to five lines. Pressing Enter and typing “hi” again grew the box to six lines. New lines added 14 pixels of height when needed.
 
+On a white 400 × 240, 24-bit BMP at 1×, drag from (10,10) to (220,100). Type “Meet at the pier”, press Enter and type “Friday at sunset”. Compare the text while editing, after clicking outside and after saving. On the 16-color Windows 95 guest, every drawing pixel matched across all three stages, excluding the caret and frame. The saved 24-bit image contained only black and white.
+
+| Arial size | First line, inclusive | Second line, inclusive | Line advance | Black pixels |
+|---|---|---|---|---|
+| 8 pt | x 12–84, y 13–22 | x 12–88, y 27–36 | 14 px | 377 |
+| 16 pt | x 12–157, y 14–32 | x 13–160, y 38–56 | 24 px | 1,429 |
+
+With the same starting point, end the drag at (60,35) for 8 pt or (110,130) for 16 pt. The lines read “Meet at”, “the pier”, “Friday at” and “sunset”. Their first ink rows were 13, 27, 41 and 55 at 8 pt and 14, 38, 62 and 86 at 16 pt. Neither wrapping nor insertion changed the ink count. With 16 pt in the original wide box and Draw Opaque on, red paper covered the remaining 17,471 pixels of the 210 × 90 interior.
+
 ### Airbrush measurements
 
 At 1×, press and release without moving or pausing. Use 12 fresh spots, 40 pixels apart, for each size. The smallest disk gave 8–10 distinct ink pixels per tap, the middle disk 9–10 and the largest disk 10 on all 12 taps. The largest squared distances from the center were 16, 64 and 144. Two one-second holds per setting yielded 45–49, 115–127 and 146–154 distinct pixels respectively. The guest timer and random overlaps affect these counts.
@@ -133,6 +142,50 @@ With either selection tool, enclose a horizontal mark at x = 15–22 on row 15. 
 Select (21,21) through (51,51). Drag the right handle from (53,36) to (85,36). The status shows 64 × 31. An original black run at x = 31–38 on row 31 becomes x = 42–57. Dragging the top-left handle from (19,19) to (10,10) on the original gave 42 × 42. A bottom-right drag from (53,53) to (37,37) gave 16 × 16. The drag previews a box before resampling.
 
 Move a white-centered black outline onto red. With white paper, changing Draw Opaque immediately switches the center between white and red. With Draw Opaque off, changing paper to black makes the outline disappear and the center turn white. The source hole retains the original paper color. Changing paper before the first move changes the hole. After two moves of the same selection, switching tools and undoing once restored the original position. Escape after a completed move left the pixels in place.
+
+## Windows 95 workspace measurements
+
+These measurements used the visible controls in a fresh offline copy of the guest at 640 × 480, 16 colors and 96 dpi. Launch Paint, maximize it above the taskbar and leave the toolbox, color box and status bar visible. The window occupies 640 × 452 pixels. Positions start at its top left. The guest dithers some colors, so color names here describe appearance.
+
+| Area | Observed layout |
+| --- | --- |
+| Frame | A raised four-pixel border surrounds the window. The dark blue title strip at (4,4) is 18 pixels high. It contains a 16-pixel icon, white title starting at x = 25 and three 16 × 14 buttons at x = 584, 600 and 618, y = 6. |
+| Menus | The next 20 pixels contain File, Edit, View, Image, Options and Help. Their first letters start at x = 10, 38, 68, 103, 144 and 192. The active heading has a dark blue background. Menu rows are 17 pixels high. Options groups Edit Colors, Get Colors and Save Colors above Draw Opaque. Help contains Help Topics and About Paint. |
+| Toolbox | The 56-pixel strip starts at (4,42). Two columns of 25 × 25 buttons start at x = 8 and 33. Adjacent edges touch. The selected tool looks pressed and has alternating white and silver pixels behind it. A recessed 41 × 66 option box starts at (12,245). |
+| Drawing area | A recessed 575 × 334 frame starts at (61,42). Its two-pixel border and three pixels of gray leave the first white pixel at (66,47). The initial drawing has 16-pixel scrollbars. Hiding Tool Box moves the drawing left 57 pixels. |
+| Color box | The strip at y = 376 is 49 pixels high. Overlapping foreground and background samples sit on a checkered field. Two rows of 14 recessed 16 × 16 swatches start at (35,383). Each color fills 12 × 12 pixels. Hiding Color Box adds 49 pixels to the drawing area. |
+| Status bar | Three recessed fields at y = 427 are 21 pixels high. Help text starts in the first field at x = 11. The other fields start at x = 404 and 521 and show pointer coordinates and dimensions. Selecting a tool replaces the initial help prompt with a short description. |
+
+### Tool buttons
+
+In another offline guest with the same display settings, start with Pencil, press and hold Brush, then release over it. Repeat with Brush selected and then with Line. At rest the button has white top and left edges and dark bottom and right edges. Holding it reverses the bevel and shifts the symbol two pixels down and right on a plain silver face. Releasing keeps the reversed bevel, changes the face to a white and silver check and leaves the symbol one pixel down and right from its resting position.
+
+The table gives the visible width and height in pixels for each unselected symbol. They sit near the center of the button, slightly toward the upper left. The widest start four pixels in from the left. The 16 × 16 title icon has a light face, a dark lower edge and small green, yellow, red and blue accents.
+
+The selection checker shows through the center of the Text symbol. The magnifier and the four closed shapes have opaque interiors.
+
+| Left button | Right button |
+| --- | --- |
+| Free selection, 16 × 16, broken loop tapering toward the lower left | Select, 15 × 11, two-pixel black dashes separated by one-pixel gaps |
+| Eraser, 14 × 11, slopes up to the right with yellow and white checks and an olive side | Fill, 16 × 14, tipped bucket with a black stream at left and teal on the right |
+| Pick color, 16 × 15, dark bulb at upper right and a pool of teal below the tip | Magnifier, 15 × 16, two white glints, gray accents and a navy handle at lower right |
+| Pencil, 9 × 15, steep yellow shaft with a dark red end at upper right | Brush, 9 × 16, upright olive handle above a black band and light bristles |
+| Airbrush, 16 × 13, navy spray to the left of a tilted blue can | Text, 14 × 12, black serif A with a heavier right leg |
+| Line, 14 × 13, black diagonal descending to the right | Curve, 6 × 15, reversed S bending right above and left below |
+| Rectangle, 15 × 11, thin black outline | Polygon, 14 × 13, irregular outline with an inward corner on the right |
+| Ellipse, 15 × 10, thin black outline | Rounded rectangle, 15 × 11, thin black outline |
+
+### Options and floating controls
+
+Brush has three columns from largest to smallest and rows for round, square, rising diagonal and falling diagonal tips. The erasers and the five line widths run from smallest to largest down the box. Airbrush puts the two smaller options side by side above the largest. Shape tools show three rectangles from outline to solid. Both selection tools and Text show opaque above transparent. The active choice has a dark blue background. Pencil and Fill leave the box empty.
+
+Dragging a text box opens a floating toolbar with font and size lists and three buttons for bold, italic and underline. At 2×, the floating thumbnail on this guest was 120 × 120 pixels with a narrow title strip. In Attributes, press Default on a 100 × 80 drawing. The dimensions return to 640 × 480. Repeating in inches with black and white selected gives 6.67 × 5 and keeps both settings.
+
+### Resizing the drawing
+
+Set Attributes to 100 × 80 pixels. Both scrollbars disappear. The white area stays at (66,47), surrounded by gray. Eight three-pixel square handles sit outside the drawing. The right, bottom and bottom-right handles are solid dark blue. The other five have white centers. Dragging the top-left handle in or out, the left handle right or the top handle down leaves the drawing unchanged. Making a selection hides all eight drawing handles.
+
+Draw a diagonal across the image. Drag the right handle from (167,87) to (140,87), then the bottom handle from (103,128) to (103,94). A dotted outline and dimensions preview each change. Release crops the drawing to 74 × 80, then 74 × 47 without a prompt. Two undos restore the diagonal in stages. Set the background to red and drag the bottom-right handle to (251,189). The new rows and columns are red and the drawing measures 185 × 142. At 2×, dragging to (301,191) gives 117 × 72. Escape during a resize cancels it.
 
 ### Mac adaptations and limits
 

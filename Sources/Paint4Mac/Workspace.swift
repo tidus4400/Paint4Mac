@@ -4,25 +4,51 @@ import PaintCore
 struct Workspace: View {
     @ObservedObject var editor: Editor
 
+    static func minimumSize(legacy: Bool) -> NSSize {
+        legacy ? NSSize(width: 520, height: 452) : NSSize(width: 790, height: 545)
+    }
+
     var body: some View {
+        let legacy = editor.legacyMode
+        let minimum = Self.minimumSize(legacy: legacy)
         VStack(spacing: 0) {
-            topBar
-            if let draft = editor.textDraft {
-                // Big Sur can read the previous toolbar during its removal.
-                // Keep that read valid without reviving an accepted draft.
-                textBar(Binding(get: { editor.textDraft ?? draft }, set: {
-                    if editor.textDraft != nil { editor.textDraft = $0 }
-                }))
+            if legacy {
+                LegacyTitleBar(editor: editor)
+                LegacyMenuBar(editor: editor).frame(height: 20)
+            } else {
+                topBar
             }
-            Divider()
+            if !legacy, let draft = textBinding { textBar(draft) }
+            if !legacy { Divider() }
             HStack(spacing: 0) {
                 if editor.toolboxVisible {
-                    toolbox
-                    Divider()
+                    if legacy {
+                        LegacyToolbox(editor: editor)
+                        LegacyStyle.light.frame(width: 1)
+                    } else {
+                        toolbox
+                        Divider()
+                    }
                 }
                 ZStack(alignment: .bottomTrailing) {
                     PixelCanvas(editor: editor)
-                    if editor.thumbnailVisible && editor.zoom > 1 {
+                        .padding(legacy ? 2 : 0)
+                        .overlay(Group {
+                            if legacy { Color.clear.legacyBevel(.sunken).allowsHitTesting(false) }
+                        })
+                    if legacy {
+                        if editor.thumbnailVisible && editor.zoom > 1 {
+                            LegacyFloatingPanel(title: "Thumbnail", size: CGSize(width: 120, height: 120),
+                                                close: { editor.thumbnailVisible = false }) {
+                                Image(decorative: editor.image.cgImage, scale: 1).interpolation(.none)
+                                    .fixedSize().frame(width: 108, height: 93, alignment: .topLeading)
+                                    .clipped().background(LegacyStyle.shadow).padding(2).legacyBevel(.sunken)
+                            }
+                        }
+                        if editor.textToolbarVisible, let draft = textBinding {
+                            LegacyTextBar(editor: editor, draft: draft)
+                        }
+                    } else if editor.thumbnailVisible && editor.zoom > 1 {
                         Image(decorative: editor.image.cgImage, scale: 1)
                             .resizable().interpolation(.none).scaledToFit()
                             .frame(maxWidth: 180, maxHeight: 140)
@@ -33,16 +59,26 @@ struct Workspace: View {
                 }
             }
             if editor.colorsVisible {
-                Divider()
-                Palette(editor: editor)
+                if legacy { LegacyPalette(editor: editor) }
+                else {
+                    Divider()
+                    Palette(editor: editor)
+                }
             }
             if editor.statusVisible {
-                Divider()
-                status
+                if legacy { LegacyStatus(editor: editor) }
+                else {
+                    Divider()
+                    status
+                }
             }
         }
-        .background(Color(NSColor.windowBackgroundColor))
-        .frame(minWidth: 790, idealWidth: 920, minHeight: 545, idealHeight: 655)
+        .padding(legacy ? 4 : 0)
+        .background(legacy ? LegacyStyle.face : Color(NSColor.windowBackgroundColor))
+        .overlay(Group {
+            if legacy { Color.clear.legacyBevel(.raised).allowsHitTesting(false) }
+        })
+        .frame(minWidth: minimum.width, idealWidth: 920, minHeight: minimum.height, idealHeight: 655)
         .overlay(Group {
             if editor.bitmapVisible {
                 Button {
@@ -65,6 +101,8 @@ struct Workspace: View {
         .modifier(FilePanels(editor: editor))
         .sheet(item: $editor.sheet) { sheet in
             switch sheet {
+            case .help: LegacyHelp(editor: editor)
+            case .choice(let draft): LegacyChoiceDialog(editor: editor, draft: draft)
             case .edit(let dialog): EditorDialog(editor: editor, dialog: dialog)
             case .paste: PasteSizeDialog(editor: editor)
             }
@@ -128,6 +166,15 @@ struct Workspace: View {
             action("plus.magnifyingglass", "Zoom in") { editor.changeZoom(1) }.disabled(editor.zoom == 8)
         }
         .padding(.horizontal, 14).frame(height: 47)
+    }
+
+    // Big Sur can read the previous toolbar during its removal.
+    // Keep that read valid without reviving an accepted draft.
+    private var textBinding: Binding<DialogDraft>? {
+        guard let draft = editor.textDraft else { return nil }
+        return Binding(get: { editor.textDraft ?? draft }, set: {
+            if editor.textDraft != nil { editor.textDraft = $0 }
+        })
     }
 
     private func textBar(_ draft: Binding<DialogDraft>) -> some View {
@@ -256,15 +303,7 @@ private struct Palette: View {
                             let i = row * 14 + col
                             chip(editor.swatches[i])
                                 .frame(minWidth: 18, maxWidth: 34, minHeight: 22, maxHeight: 22)
-                                .overlay(SwatchInput { right, count in
-                                    if right { editor.background = editor.swatches[i] }
-                                    else if count == 2 && !editor.monochrome && editor.canPresent {
-                                        editor.colorIndex = i
-                                        editor.dialog = .swatch
-                                    }
-                                    else { editor.foreground = editor.swatches[i] }
-                                })
-                                .help("Click for foreground, right-click for background, double-click to edit")
+                                .overlay(SwatchInput(editor: editor, index: i))
                         }
                     }
                 }
@@ -281,13 +320,28 @@ private struct Palette: View {
 }
 
 /// SwiftUI on Big Sur does not distinguish the right mouse button in a tap gesture.
-private struct SwatchInput: NSViewRepresentable {
-    let pick: (Bool, Int) -> Void
+struct SwatchInput: NSViewRepresentable {
+    let editor: Editor
+    let index: Int
+
+    func pick(right: Bool, count: Int) {
+        if right { editor.background = editor.swatches[index] }
+        else if count == 2 && !editor.monochrome && editor.canPresent {
+            editor.colorIndex = index
+            editor.dialog = .swatch
+        }
+        else { editor.foreground = editor.swatches[index] }
+    }
+
     final class HitView: NSView {
         var pick: ((Bool, Int) -> Void)?
         override func mouseDown(with event: NSEvent) { pick?(event.modifierFlags.contains(.control), event.clickCount) }
         override func rightMouseDown(with event: NSEvent) { pick?(true, event.clickCount) }
     }
-    func makeNSView(context: Context) -> HitView { HitView() }
+    func makeNSView(context: Context) -> HitView {
+        let view = HitView()
+        view.toolTip = "Click for foreground, right-click for background, double-click to edit"
+        return view
+    }
     func updateNSView(_ view: HitView, context: Context) { view.pick = pick }
 }

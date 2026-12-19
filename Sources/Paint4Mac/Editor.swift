@@ -7,15 +7,24 @@ enum Dialog: String, Identifiable {
 }
 
 enum EditorSheet: Identifiable {
+    case help
+    case choice(LegacyChoiceDraft)
     case edit(Dialog)
     case paste(Bitmap)
 
     var id: String {
         switch self {
+        case .help: return "Help Topics"
+        case .choice(let draft): return draft.title
         case .edit(let dialog): return dialog.id
         case .paste: return "Paste Size"
         }
     }
+}
+
+enum TextBoxAction: Equatable {
+    case move
+    case resize(horizontal: Int, vertical: Int)
 }
 
 struct Selection {
@@ -89,8 +98,16 @@ final class Editor: ObservableObject {
     @Published var brush = 4
     @Published var eraser = 8
     @Published var radius = 4
-    @Published var zoom = 1
+    @Published var zoom = 1 {
+        didSet { if zoom != oldValue { endTextDrag() } }
+    }
     @Published var grid = false
+    // AppKit can force an immediate SwiftUI layout while changing styleMask.
+    // Wait until the new value is readable by the canvas and hosting controller.
+    @Published var legacyMode = false {
+        didSet { if legacyMode != oldValue { modeChanged?(legacyMode) } }
+    }
+    var modeChanged: ((Bool) -> Void)?
     @Published var toolboxVisible = true
     @Published var colorsVisible = true
     @Published var statusVisible = true
@@ -105,9 +122,10 @@ final class Editor: ObservableObject {
     @Published var warning: EditorWarning?
     @Published var isImporting = false
     @Published var isExportingPalette = false
+    @Published var canvasPreviewSize: CGSize?
     var importKind: ImportKind = .open
     var canPresent: Bool {
-        sheet == nil && textDraft == nil && warning == nil && !isImporting && !isExportingPalette
+        sheet == nil && textDraft == nil && warning == nil && !isImporting && !isExportingPalette && canvasPreviewSize == nil
     }
     @Published var cursor: PixelPoint?
     // A trace can change shape while its bounding rectangle stays the same.
@@ -124,18 +142,24 @@ final class Editor: ObservableObject {
     var future: [Bitmap] { redoStack.map(\.bitmap) }
     var colorIndex = 0
     var textOrigin = PixelPoint(0, 0)
-    private(set) var textBox: CGRect?
+    private static let minimumTextSize = CGSize(width: 25, height: 14)
+    @Published private var textDrag: (original: CGRect, action: TextBoxAction)?
+    var textDragAction: TextBoxAction? { textDrag?.action }
+    @Published private(set) var textBox: CGRect?
     @Published var textDraft: DialogDraft? {
         didSet {
-            if textDraft == nil { textBox = nil }
-            else { growTextBox() }
+            if textDraft == nil {
+                endTextDrag()
+                textBox = nil
+            } else {
+                growTextBox()
+            }
         }
     }
     var textInterior: CGRect? {
         guard let box = textBox else { return nil }
         return CGRect(x: box.minX, y: box.minY, width: box.width - 1, height: box.height - 1)
     }
-    var textInset: CGFloat { min(2, floor(((textInterior?.width ?? 1) - 1) / 2)) }
     var files = FileActions()
     var requestFocus: (() -> Void)?
     var zoomAnchor: PixelPoint?
@@ -160,6 +184,8 @@ final class Editor: ObservableObject {
     }
     @Published private var curve: CurveDraft?
     var toolTip: String {
+        if textDrag != nil { return "Release to finish. Esc restores the box." }
+        if textDraft != nil { return "Drag the border to move or a handle to resize. ⌘Return inserts." }
         guard tool == .curve, let curve else { return tool.tip }
         if curve.end == nil && curve.input == .clicked { return "Click the other endpoint. Esc cancels." }
         if curve.end != nil {
@@ -258,6 +284,7 @@ final class Editor: ObservableObject {
     }
 
     private func completeGesture() {
+        endTextDrag()
         hasActiveGesture = false
         if samplePreview != nil { samplePreview = nil }
         pencilDirection = nil
@@ -278,6 +305,11 @@ final class Editor: ObservableObject {
     }
 
     func cancel() {
+        if let drag = textDrag {
+            endTextDrag()
+            setTextInterior(drag.original)
+            return
+        }
         if textDraft != nil { textDraft = nil }
         if let before { image = before }
         self.before = nil
@@ -525,20 +557,85 @@ final class Editor: ObservableObject {
 
     func hover(_ p: PixelPoint) { cursor = p }
 
-    private func growTextBox() {
-        guard let draft = textDraft, let box = textInterior,
-              case let .text(size) = draft.validate(in: self) else { return }
+    // Keep the inclusive dimensions in the status bar and the drawing origin
+    // in sync with the editable rectangle, including after a left or top drag.
+    private func setTextInterior(_ box: CGRect) {
+        guard box != textInterior else { return }
+        textOrigin = PixelPoint(Int(box.minX), Int(box.minY))
+        textBox = CGRect(origin: box.origin, size: CGSize(width: box.width + 1, height: box.height + 1))
+    }
+
+    func beginTextDrag(at p: PixelPoint, action: TextBoxAction) {
+        guard !hasActiveGesture, textDraft != nil, let box = textInterior else { return }
+        start = p
+        lastPointer = p
+        secondary = false
+        hasActiveGesture = true
+        textDrag = (box, action)
+    }
+
+    private func endTextDrag() {
+        guard textDrag != nil else { return }
+        textDrag = nil
+        hasActiveGesture = false
+    }
+
+    private func updateTextDrag(to p: PixelPoint) {
+        guard let drag = textDrag else { return }
+        // Always measure from the press, including after hitting a canvas edge.
+        let box = drag.original
+        let dx = CGFloat(p.x - start.x), dy = CGFloat(p.y - start.y)
+        switch drag.action {
+        case .move:
+            let x = min(max(0, box.minX + dx), CGFloat(image.width) - box.width)
+            let y = min(max(0, box.minY + dy), CGFloat(image.height) - box.height)
+            setTextInterior(CGRect(origin: CGPoint(x: x, y: y), size: box.size))
+            // Text typed at the bottom of the canvas may finally have room to wrap.
+            if box.maxY == CGFloat(image.height) && y < box.minY { growTextBox() }
+        case .resize(let horizontal, let vertical):
+            resizeTextBox(box, horizontal: horizontal, vertical: vertical, dx: dx, dy: dy)
+        }
+    }
+
+    private func resizeTextBox(_ box: CGRect, horizontal: Int, vertical: Int, dx: CGFloat, dy: CGFloat) {
+        if (dx == 0 || horizontal == 0) && (dy == 0 || vertical == 0) {
+            setTextInterior(box)
+            return
+        }
+        var left = box.minX, right = box.maxX, top = box.minY, bottom = box.maxY
+        let minimum = Self.minimumTextSize
+        if horizontal < 0 {
+            left = max(0, min(left + dx, right - minimum.width))
+        } else if horizontal > 0 {
+            right = min(CGFloat(image.width), max(right + dx, left + minimum.width))
+        }
+        let height = max(minimum.height, textMetrics(width: right - left)?.height ?? 0)
+        if vertical < 0 {
+            top = max(0, min(top + dy, bottom - height))
+        } else {
+            // Narrowing the box can wrap the text onto additional lines.
+            if vertical > 0 { bottom += dy }
+            bottom = min(CGFloat(image.height), max(bottom, top + height))
+        }
+        setTextInterior(CGRect(x: left, y: top, width: right - left, height: bottom - top))
+    }
+
+    private func textMetrics(width: CGFloat) -> (height: CGFloat, lineHeight: CGFloat)? {
+        guard let draft = textDraft, case let .text(size) = draft.validate(in: self) else { return nil }
         let layout = CanvasTextLayout(family: draft.family, size: size, bold: draft.bold, italic: draft.italic)
         // Include the insertion point on a trailing empty line.
         let string = draft.text.hasSuffix("\n") ? draft.text + " " : draft.text
-        let text = layout.attributed(string, color: .black)
-        let available = CGSize(width: box.width - 2 * textInset, height: 32768)
-        let measured = text.boundingRect(with: available, options: layout.options)
-        let lines = ceil(measured.height / layout.lineHeight)
-        let extra = lines - floor(box.height / layout.lineHeight)
+        let block = layout.typeset(string, width: width)
+        let lines = ceil(block.height / layout.lineHeight)
+        return (lines * layout.lineHeight, layout.lineHeight)
+    }
+
+    private func growTextBox() {
+        guard let box = textInterior, let metrics = textMetrics(width: box.width) else { return }
+        let extra = ceil((metrics.height - box.height) / metrics.lineHeight)
         if extra > 0 {
-            let height = min(box.height + extra * layout.lineHeight, CGFloat(image.height) - box.minY)
-            textBox?.size.height = height + 1
+            let height = min(box.height + extra * metrics.lineHeight, CGFloat(image.height) - box.minY)
+            setTextInterior(CGRect(origin: box.origin, size: CGSize(width: box.width, height: height)))
         }
     }
 
@@ -558,6 +655,10 @@ final class Editor: ObservableObject {
     func drag(_ position: PixelPoint, shift: Bool) {
         guard hasActiveGesture else { return }
         lastPointer = position
+        if textDrag != nil {
+            updateTextDrag(to: position)
+            return
+        }
         if tool == .sample {
             let p = clipped(position)
             samplePreview = image[p.x, p.y]
@@ -640,6 +741,11 @@ final class Editor: ObservableObject {
 
     func up(_ p: PixelPoint, shift: Bool) {
         guard hasActiveGesture else { return }
+        if textDrag != nil {
+            if p != lastPointer { updateTextDrag(to: p) }
+            endTextDrag()
+            return
+        }
         if tool == .sample {
             let point = clipped(p)
             if secondary { background = image[point.x, point.y] }
@@ -687,10 +793,10 @@ final class Editor: ObservableObject {
             if draft.firstBend == nil { curve?.firstBend = last; return }
         }
         if tool == .text, let box = marquee {
-            textOrigin = PixelPoint(Int(box.minX), Int(box.minY))
-            textBox = CGRect(x: box.minX, y: box.minY,
-                             width: min(max(26, box.width), CGFloat(image.width - textOrigin.x + 1)),
-                             height: min(max(15, box.height), CGFloat(image.height - textOrigin.y + 1)))
+            let minimum = Self.minimumTextSize
+            setTextInterior(CGRect(x: box.minX, y: box.minY,
+                width: min(max(minimum.width, box.width - 1), CGFloat(image.width) - box.minX),
+                height: min(max(minimum.height, box.height - 1), CGFloat(image.height) - box.minY)))
             completeGesture()
             textDraft = DialogDraft(editor: self, dialog: .text)
             return

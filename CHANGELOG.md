@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [0.1.9] - 2026-12-19
+
+### Added
+
+- Choose **View → Legacy Mode** for a Windows 95-style workspace. Tool settings sit below the toolbox, the color box has two rows of compact swatches, and the canvas has draggable resize handles. Switching layouts keeps the drawing, selection, zoom and undo history.
+- Legacy Mode has 16 original pixel icons, raised buttons and a checkered background for the selected tool. The icons and matching tool cursors stay sharp on Retina displays.
+- Move an editable text box by dragging its border in either layout. Hover over any of the eight handles to see the resize direction. Text wraps as the width changes, and you can keep typing where you left off.
+
+### Fixed
+
+- Text in both layouts now previews the pixels that will appear in the drawing. Inserting a caption keeps its edges, spacing and line breaks in place, even when zoomed in.
+- Restored Shift-Command shortcuts for Redo, Save As and Page Setup on Big Sur.
+
 ## [0.1.8] - 2026-12-18
 
 ### Changed
@@ -108,6 +121,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.9]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.8
 [0.1.7]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.7
 [0.1.6]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.6

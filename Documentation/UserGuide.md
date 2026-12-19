@@ -6,6 +6,18 @@ Paint4Mac starts with a white 640 × 480 canvas and the Pencil selected. Use the
 
 **File → New** starts a blank color drawing with your current canvas dimensions and tool. **File → Open…** replaces the drawing in the same window. If you have unsaved edits, choose **Save**, **Don’t Save** or **Cancel**. Reopening the current file from Finder keeps your edits, selection and undo history.
 
+## Legacy Mode
+
+Choose **View → Legacy Mode** to switch from the default Mac layout to a Windows 95-style workspace. Choose the same command again in either menu bar to switch back. Finish any stroke, text box or open dialog first. Paint4Mac remembers your choice after you quit. Your drawing, current tool, selection, zoom and undo history stay in the same window.
+
+- Pick a tool in the two-column toolbox. Choose its settings directly below the tools. For shapes, choose the border width with **Line** or **Curve** first. Sizes set in the Mac layout stay active until you select a preset.
+- Click a swatch for the foreground or right-click for the background. Click the overlapping samples to swap them. Double-click a swatch to edit it. The in-window **Options** menu contains the color commands and **Draw Opaque**.
+- Drag a solid blue handle on the right, bottom or bottom-right edge to resize the canvas. Check the dimensions in the status bar before releasing. Shrinking crops pixels. Enlarging fills the new area with the background color. Press Escape during the drag to cancel, or **⌘Z** afterward to undo.
+- Drag the title strip of **Fonts** or **Thumbnail** to move it. Use **B**, **I** and **U** to set bold, italic and underline while typing. Press **⌘Return** to insert the text or Escape to cancel.
+- Choose **View → Zoom → Custom…** for all five scales. **Image → Flip/Rotate…** combines the flip and rotate commands. **Help → Help Topics** lists the tools.
+
+The toolbox and Help use the same 16 original pixel icons. The selected tool has a checkered background. The window uses Mac fonts. The macOS menu bar, Command shortcuts, file and print panels, custom color picker and system alerts still work as Mac controls. The rest of this guide uses the Mac menu names.
+
 ## Drawing tools
 
 Click a tool to see its options in the top bar. Use **View** to show a hidden toolbox, color box or status bar.
@@ -35,7 +47,19 @@ While drawing, press the other mouse button or Escape before releasing to cancel
 
 For a closed shape, choose **Outline** for a border, **Outline & fill** for a foreground border and background interior, or **Solid** to fill with Paper, the background color. Right-drag swaps the two colors. For rectangles and ellipses, the larger x and y coordinates sit just outside the shape.
 
-Text wraps to the width of the box and grows downward as needed until it reaches the image edge. Use **View → Text Toolbar** for fonts and sizes. Change Ink or Paper while typing to recolor the box. Option-click opens the Mac text sheet for entering an exact size in pixels. Once you insert the text, it becomes part of the drawing. Undo removes the entire insertion.
+### Moving and resizing text
+
+While typing in either layout, move the pointer over the box to see what you can drag.
+
+- **Four-way arrow on the border** — Drag between the squares to move the whole box. The text moves with it and keeps its wrapping. Moving up from the bottom of the canvas can reveal lines that were cut off.
+- **Two-way arrow on a square** — Drag a side handle to change the width or height. Drag a corner to change both. The arrow shows the direction. Text wraps to the new width and the box grows to fit extra lines up to the image edge.
+- **I-beam inside the box** — Click to place the insertion point or drag to select text.
+
+Moving or resizing keeps your text selection. Press **Esc** during a drag to restore the previous box and keep typing. Outside a drag, **Esc** discards the draft.
+
+Use **View → Text Toolbar** for fonts and sizes. Change Ink or Paper while typing to recolor the box. The box previews the lettering at the drawing’s resolution. Zooming in enlarges the same pixels and keeps the line breaks in place.
+
+Click outside the box, switch tools or press **⌘Return** to insert the text. The frame and caret disappear and the lettering becomes part of the bitmap. You can no longer edit the words with the Text tool. **⌘Z** removes the entire insertion. For a separate Mac text sheet with an exact size in pixels, Option-click the canvas.
 
 ## Colors and palettes
 

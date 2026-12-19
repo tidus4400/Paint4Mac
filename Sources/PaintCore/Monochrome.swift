@@ -3,13 +3,16 @@ import Foundation
 public extension Bitmap {
     /// Converting an existing image uses the BMP threshold. New ink can
     /// represent intermediate grays with a repeating 8×8 ordered pattern.
-    mutating func makeMonochrome(patterned: Bool) {
+    /// For a preview tile, anchor the pattern at its position in the drawing.
+    mutating func makeMonochrome(patterned: Bool, origin: PixelPoint = PixelPoint(0, 0)) {
+        let dx = origin.x & 7, dy = origin.y & 7
         for i in pixels.indices {
             let rgb = pixels[i]
             guard rgb != 0xff000000, rgb != 0xffffffff, rgb != 0 else { continue }
             let r = Int(rgb >> 16 & 255), g = Int(rgb >> 8 & 255), b = Int(rgb & 255)
             let luma = 299 * r + 587 * g + 114 * b
-            let cutoff = patterned ? (4 * Self.thresholds[(i / width % 8) * 8 + i % width % 8] + 2) * 1000 : 128000
+            let x = (i % width + dx) % 8, y = (i / width + dy) % 8
+            let cutoff = patterned ? (4 * Self.thresholds[y * 8 + x] + 2) * 1000 : 128000
             pixels[i] = luma >= cutoff ? 0xffffffff : 0xff000000
         }
     }

@@ -19,7 +19,7 @@ enum Tool: String, CaseIterable {
         case .sample: return "Drag to preview a color. Release to set Ink, or right-drag to set Paper."
         case .zoom: return "Click to switch between actual size and the last magnifier setting."
         case .spray: return "Hold to spray at the pointer."
-        case .text: return "Click or drag a text box. Option-click for the text sheet."
+        case .text: return "Drag a box to type. Drag its border to move or a handle to resize. Option-click for the text sheet."
         case .polygon: return "Drag the first edge, then click each corner. Return to the start or double-click to close."
         case .curve: return "Click both endpoints or drag a line, then bend it twice."
         case .line, .rectangle, .ellipse, .rounded: return "Hold Shift to constrain. Right-drag swaps colors."

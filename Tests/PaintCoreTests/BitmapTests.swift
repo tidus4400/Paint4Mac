@@ -20,6 +20,20 @@ final class BitmapTests: XCTestCase {
         XCTAssertEqual(image.pixels, [white, white, white, white])
     }
 
+    func testMonochromeTileUsesTheSamePatternAsTheDrawing() {
+        var image = Bitmap(width: 31, height: 23, color: 0xff666666)
+        var tile = Bitmap(width: 15, height: 11, color: 0xff666666)
+        let origin = PixelPoint(13, 7)
+        image.makeMonochrome(patterned: true)
+        tile.makeMonochrome(patterned: true, origin: origin)
+        XCTAssertEqual(Set(tile.pixels), [black, white])
+        for y in 0..<tile.height {
+            for x in 0..<tile.width {
+                XCTAssertEqual(tile[x, y], image[origin.x + x, origin.y + y])
+            }
+        }
+    }
+
     func testLinesInAllDirectionsAndClipping() {
         let start = PixelPoint(5, 5)
         for x in 0...10 {

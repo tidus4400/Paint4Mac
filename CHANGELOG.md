@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.11] - 2026-12-27
+
 ### Fixed
 
 - In sandboxed builds, pressing ⌘S after opening a BMP or PNG with **File → Open** could show a permission error. You can now save edits back to the original file.
@@ -131,6 +133,7 @@
 
 - Transparent PNGs open on a white background. PCX import and palette file exchange are still pending.
 
+[0.1.11]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.11
 [0.1.10]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.10
 [0.1.9]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.9
 [0.1.8]: https://github.com/tidus4400/Paint4Mac/releases/tag/v0.1.8

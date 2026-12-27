@@ -119,6 +119,14 @@ Use a separate guest for each architecture. See the [user guide](UserGuide.md) f
 9. Cancel **Open** with unsaved edits. Choose **Paste From…** and insert an image larger than the drawing. Try **Cancel**, **Keep Size** and **Enlarge** separately. Undo each accepted paste in one step. Use **Save As…** to select each BMP depth, including a canceled attempt.
 10. Use **Save Colors…** to export a temporary palette. Change a swatch, then reload the saved palette. Check the original colors return and the document stays open. Repeat with the color box hidden. On Big Sur, check the **Insert** button and palette instructions in the older file panels.
 
+### Sandboxed file saves
+
+In each isolated guest, test a copy of the app signed with App Sandbox and user-selected file read/write access. Use temporary BMP and PNG files outside the app container. For each format, use fresh paths for the following checks so an earlier file grant cannot mask a failure.
+
+1. Choose **File → Open**. Invert the colors and press **⌘S**. Check that the edited marker clears and independently verify the saved pixels. Invert and save again to check that the next write still works after the first atomic replacement.
+2. Edit again and use **⇧⌘S** to save a copy. Change it and press **⌘S**. Verify that only the copy changed.
+3. Quit and use Finder to open a different image. Edit and press **⌘S**. Repeat with another file while the app is running. Check the saved pixels in both files.
+
 ### Legacy Mode
 
 In each disposable Mac guest, start with the Mac layout and choose **View → Legacy Mode**. Check the following against the [measured workspace](Behavior.md#windows-95-workspace-measurements).

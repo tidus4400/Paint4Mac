@@ -150,7 +150,10 @@ extension Editor {
                 data = bitmap.bmpData(depth: outputDepth)
                 guard outputDepth == .trueColor || (monochrome && outputDepth == .monochrome) || files.confirmPalette() else { return false }
             }
-            try data.write(to: file, options: .atomic)
+            // The import panel's access ended after reading the image.
+            try files.withFileAccess(to: file) {
+                try data.write(to: file, options: .atomic)
+            }
             if !selectionOnly {
                 saved = bitmap
                 url = file

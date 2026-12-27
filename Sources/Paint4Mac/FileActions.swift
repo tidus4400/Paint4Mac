@@ -29,6 +29,16 @@ struct BMPDepthPicker: View {
 struct FileActions {
     enum Decision { case save, discard, cancel }
 
+    var startAccess: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
+    var stopAccess: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+
+    // Finder and ordinary local URLs can already be accessible without a scope.
+    func withFileAccess(to file: URL, _ operation: () throws -> Void) rethrows {
+        let scoped = startAccess(file)
+        defer { if scoped { stopAccess(file) } }
+        try operation()
+    }
+
     var recordRecent: (URL) -> Void = { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
 
     var confirmChanges: (String) -> Decision = { name in

@@ -87,7 +87,7 @@ Choose **View → Legacy Mode** again between edits to return to the Mac layout.
 1. Launch Paint4Mac. Start on the blank white canvas or press **⌘O** to open an image.
 2. Choose **Brush** in the left toolbox. Pick a tip and size in the top bar or below the toolbox in Legacy Mode. Click a color at the bottom, then drag on the canvas.
 3. Choose **Text**, drag a box and type a caption. Drag the border to move it or a handle to resize the box. Zoom in to check the lettering pixel by pixel. Press **⌘Return** to insert it as shown and **⌘Z** to undo.
-4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format.
+4. Choose **File → Save As…** (⇧⌘S). Name the file `drawing.png` or `drawing.bmp`. The extension selects the format. Press **⌘S** to save later edits to that file. If you opened an existing BMP or PNG, **⌘S** updates the original until you choose **Save As…**.
 
 With **Curve**, click the start and end pixels separately or drag between them. Then click or drag twice to bend the line.
 

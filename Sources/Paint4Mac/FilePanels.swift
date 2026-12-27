@@ -37,12 +37,12 @@ extension Editor {
         guard canPresent else { return }
         do {
             let file = try result.get()
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            switch kind {
-            case .open: open(file)
-            case .paste: open(file, paste: true)
-            case .palette: loadPalette(from: file)
+            files.withFileAccess(to: file) {
+                switch kind {
+                case .open: open(file)
+                case .paste: open(file, paste: true)
+                case .palette: loadPalette(from: file)
+                }
             }
         } catch { warn(error.localizedDescription) }
     }

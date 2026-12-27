@@ -109,6 +109,58 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(editor.past.isEmpty)
     }
 
+    func testPanelOpenAndRepeatedSavesEachAcquireAndReleaseAccess() {
+        var access = [String]()
+        var snapshots = [Bitmap?]()
+        editor.files.startAccess = { url in
+            access.append("start " + url.lastPathComponent)
+            return true
+        }
+        editor.files.stopAccess = { url in
+            snapshots.append(Bitmap(file: url))
+            access.append("stop " + url.lastPathComponent)
+        }
+
+        editor.receive(.success(first), for: .open)
+        let pair = ["start " + first.lastPathComponent, "stop " + first.lastPathComponent]
+        XCTAssertEqual(access, pair)
+        edit()
+        let edited = editor.image
+        XCTAssertTrue(editor.save())
+        XCTAssertEqual(access, pair + pair)
+        editor.undo()
+        XCTAssertTrue(editor.dirty)
+        XCTAssertTrue(editor.save())
+        XCTAssertEqual(access, pair + pair + pair)
+        XCTAssertEqual(snapshots, [original, edited, original])
+        XCTAssertFalse(editor.dirty)
+    }
+
+    func testFailedSaveAsReleasesDestinationAndCanRetryWithoutAScope() {
+        editor.openExternal(first)
+        edit()
+        let missing = directory.appendingPathComponent("missing/copy.png")
+        var acquired = [URL]()
+        var released = [URL]()
+        editor.files.startAccess = { url in
+            acquired.append(url)
+            return url == missing
+        }
+        editor.files.stopAccess = { released.append($0) }
+        editor.files.chooseDestination = { _, depth in (missing, depth) }
+
+        XCTAssertFalse(editor.save(as: true))
+        XCTAssertEqual(released, [missing])
+        XCTAssertEqual(editor.url, first)
+        XCTAssertEqual(editor.saved, original)
+        XCTAssertTrue(editor.dirty)
+        editor.warning = nil
+        XCTAssertTrue(editor.save())
+        XCTAssertEqual(acquired, [missing, first])
+        XCTAssertEqual(released, [missing])
+        XCTAssertEqual(Bitmap(file: first), editor.image)
+    }
+
     func testSaveBeforeSwitchWritesOldDrawingToItsOwnFile() {
         editor.openExternal(first)
         edit()

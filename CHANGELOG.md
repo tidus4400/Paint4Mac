@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- In sandboxed builds, pressing ⌘S after opening a BMP or PNG with **File → Open** could show a permission error. You can now save edits back to the original file.
+
 ## [0.1.10] - 2026-12-19
 
 ### Changed
